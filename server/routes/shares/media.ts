@@ -35,9 +35,11 @@ export function guestMediaRoutes(ctx: ServerContext): Router {
     const share = open(req);
     const review = target(share, id);
     const ver = version(share, review, v);
-    if (playback.wantsPhone(req)) {
-      const copy = playback.phone(review, ver, true);
-      if (!copy) throw fail(404, 'no phone copy of this version yet');
+    // a light copy's own URL (never the original, whatever the link offers): its bytes or nothing, as for the team
+    const wanted = playback.wantsCopy(req);
+    if (wanted) {
+      const copy = playback.copy(review, ver, wanted, wanted === 'light');
+      if (!copy) throw fail(404, wanted === 'light' ? 'no phone copy of this version yet' : 'no such copy of this version yet');
       return sendMedia(req, res, copy, { immutable: true });
     }
     const originals = settingsOf(share).download === 'original';

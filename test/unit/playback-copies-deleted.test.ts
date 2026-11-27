@@ -1,5 +1,5 @@
 // A deleted video takes its playback copies with it (server/playback.ts): the scrub copy (full size at CRF 14, in effect
-// the video), the proxy of a codec browsers can't play and a phone's copy, from the bucket and from this server's
+// the video), the proxy of a codec browsers can't play and the light copies (a phone's, the hd one), from the bucket and from this server's
 // working copies — whether a video without notes is deleted or the first run's sample is removed, in any workspace, and
 // also when the video goes while its copy is still being made. A render another video still has keeps its copies: the
 // same bytes put up twice share them (renderKey). The deleted video's own prefixes go from the bucket too (a draft's
@@ -45,7 +45,7 @@ after(async () => {
 
 const pb = createPlayback(() => {});
 type Version = Awaited<ReturnType<typeof store.ingestUpload>>['version'];
-const copies = (ver: Version) => ['scrub', 'proxies', 'phone'].map((d) => `${d}/${renderKey(ver)}.mp4`);
+const copies = (ver: Version) => ['scrub', 'proxies', 'phone', 'hd'].map((d) => `${d}/${renderKey(ver)}.mp4`);
 const inBucket = (keys: string[]) => keys.filter((k) => bunny.objects.has(k));
 /** Gone from the bucket, or why not (the keys still there). */
 const goneFromBucket = (keys: string[]) =>
@@ -64,8 +64,8 @@ async function upload(name: string, file: string, folder = 'Acme') {
   return { review, version, slug: slugify(review.video) };
 }
 
-test('a deleted video’s copies go: the scrub copy, a phone’s copy, a proxy, from the bucket and the working copies', async () => {
-  const big = await upload('big.mp4', makeVideo(path.join(dir, 'in/big.mp4'), { w: 1280, h: 720, dur: 1 }));
+test('a deleted video’s copies go: the scrub copy, the light copies, a proxy, from the bucket and the working copies', async () => {
+  const big = await upload('big.mp4', makeVideo(path.join(dir, 'in/big.mp4'), { w: 1600, h: 900, dur: 1 }));
   const mov = path.join(dir, 'in/master.mov');
   encodeOnce(mov, [
     ...['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=25:duration=1'],
@@ -74,10 +74,16 @@ test('a deleted video’s copies go: the scrub copy, a phone’s copy, a proxy, 
   const odd = await upload('master.mov', mov);
   pb.playable(big.review, big.version, { build: true });
   pb.phone(big.review, big.version, true);
+  pb.copy(big.review, big.version, 'hd', true);
   pb.playable(odd.review, odd.version);
   await drained();
-  const made = [`scrub/${renderKey(big.version)}.mp4`, `phone/${renderKey(big.version)}.mp4`, `proxies/${renderKey(odd.version)}.mp4`];
-  assert.deepEqual(inBucket(made), made, 'the three copies were made and stored');
+  const made = [
+    `scrub/${renderKey(big.version)}.mp4`,
+    `phone/${renderKey(big.version)}.mp4`,
+    `hd/${renderKey(big.version)}.mp4`,
+    `proxies/${renderKey(odd.version)}.mp4`,
+  ];
+  assert.deepEqual(inBucket(made), made, 'the four copies were made and stored');
   // what else a video keeps under its own name in the bucket: a draft's reference, a fix preview
   const extra = path.join(dir, 'in/extra.bin');
   fs.writeFileSync(extra, 'bytes');

@@ -47,6 +47,11 @@ the exact frame and what's on it. Lampo turns review into data an agent can act 
   25 and 30 fps). Formats the browser can't decode play through a proxy that keeps every frame's timestamp.
 - **Instant scrubbing.** Renders with long keyframe intervals get a short-keyframe scrub copy in the background, so
   stepping and jumping take one display frame.
+- **Playback that fits the connection.** Far from the server, or on a phone, the player plays a light copy of the
+  version: Auto steps down when playback stalls and remembers what the line carried, or you pick Original or a copy
+  yourself. A copy keeps every frame at its own time, so the review stays frame-exact, and a label says when one
+  plays. Pause on a frame and the original's own frame is laid over it; on a line slower than the lightest copy the
+  video loads whole first and then plays from memory.
 - **Notes that say exactly what you mean:** boxes, arrows and freehand drawings; tags (cut, timing, text/typo,
   layout/overlap, color/grade, audio/music, …); must / should / nice, and **idea** for optional suggestions that
   never count as work; frame ranges; pictures, clips, links and moments of other videos that show what you mean.

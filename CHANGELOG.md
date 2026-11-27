@@ -8,6 +8,10 @@ format stays backwards compatible throughout.
 ## [Unreleased]
 
 ### Changed
+- On a slow connection Auto asks for every lighter copy at once, not one after the other, and plays the heaviest that
+  fits as each arrives: one wait instead of two.
+- A phone's player says when it plays the copy made for phones ("Light copy · 720p"), and can switch to the original
+  or back from the same choice as on a computer.
 - Compare and pick reads calmly: each group's pictures and clips share one box (a 16:9 among vertical clips sits in it
   on the dark ground, no longer framed apart), their words, number and pick sit under the picture in two readable
   lines (whole in the large view) instead of over it, and only Larger sits on its corner. A pick is the list's flat
@@ -195,6 +199,26 @@ format stays backwards compatible throughout.
   them for a look (CONTRIBUTING.md).
 
 ### Added
+- **Playback that fits your connection.** The player has a quality choice beside the safe zones (on a phone behind
+  More): *Auto*, *Original*, and a light copy of the version — up to two, named by their height ("Light 1080p",
+  "Light 720p"). A light copy has every frame of the version at its own time, so stepping, timecodes, notes and
+  drawings are as exact as on the original; only the picture is smaller or more compressed, and a note's screenshot
+  is still taken from the version itself. Auto starts on the original, steps down to a lighter copy when playback
+  stalls, remembers what the line carried and starts the next video on the copy that fits; it never switches back up
+  while you watch. A change of copy keeps the frame and goes on playing, in a section on repeat and in a compare too
+  (each side plays its own copy). Whenever a copy plays, a small label on the stage says so ("Light copy · 720p"):
+  judge sharpness and grain on the original. The choice is kept per browser, since the connection belongs to the
+  place. A copy is made the first time someone needs it, which takes a moment ("Getting Light 720p ready…"); a
+  version that is light already gets none. Review links have the same choice.
+- **The original's frame when you stop on one.** While a light copy plays, pausing on a frame brings that frame from
+  the version itself a moment later, laid over the picture exactly where it is, and the label changes to "Original
+  frame": what you judge on a still is the original, not the compressed copy. Stepping, scrubbing or playing takes it
+  away at once, a held arrow key asks for nothing, and a compare shows each side's own frame. Drawings, marks, safe
+  zones and the phone view stay on top as before. (Not yet on review links.)
+- **The whole video first, on a very slow connection.** Where the line is slower than even the lightest copy, Auto
+  loads that copy whole instead of letting it stall: the frame you were on stays up, a line says how far it is
+  ("Loading the whole video · 43 %") with a way to stop, and then it plays and scrubs from memory without asking the
+  line again. Up to 256 MB (128 MB on a phone); a longer video streams as before. Review links do the same.
 - **Your agent works from the team's files.** `lampo files pull <project> --to <dir>` fetches a project's footage,
   music, fonts and project files (with what it inherits from the House) onto any machine — only what changed, going on
   where a download broke off, never over a file changed there — and *Copy for an agent* in the Files tab now hands out

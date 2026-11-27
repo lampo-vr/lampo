@@ -16,7 +16,7 @@ import { boundToWorkspace, wsKey } from '../lib/scope.ts';
 import { ensureSplice, spliceKey } from '../lib/splice.ts';
 import { SIGNED_URL_SECONDS, storage } from '../lib/storage/index.ts';
 import * as store from '../lib/store.ts';
-import type { MediaInfo, MediaMeta, Review, Version } from '../lib/types.ts';
+import type { MediaCopy, MediaInfo, MediaMeta, Review, Version } from '../lib/types.ts';
 import type { Broadcast } from './events.ts';
 import { attachment, fail, GUEST_PATH, queryOr } from './http.ts';
 
@@ -38,24 +38,57 @@ function proxyArgs(src: string, out: string, meta: MediaMeta = {}): string[] {
 }
 
 /**
- * A phone's copy (lib/types.ts MediaInfo `phone`): the scrub copy is made for judging a picture on a big screen —
- * full size at CRF 14, a keyframe every 10 frames — which is 30 to 130 Mbit/s for a grainy 1080p render, more than a
- * phone's connection carries (its play stalled). A phone shows the picture at most 1170 pixels wide: its copy is at most
- * PHONE_SIDE on the long side at CRF 23 (2–12 Mbit/s for the same render), with the same keyframes, no B-frames and
- * every frame at its own time, so stepping and seeking stay frame-exact. Made for versions bigger than PHONE_FROM;
- * smaller ones play as they are.
+ * The light copies (lib/types.ts MediaInfo `copies`, `phone`): the scrub copy is made for judging a picture on a big
+ * screen — full size at CRF 14, a keyframe every 10 frames — which is 30 to 130 Mbit/s for a grainy 1080p render, and a
+ * render's own bytes are often 20 to 40: more than a phone's connection carries, and more than a reviewer's line far
+ * from the server does (their play stalled). A light copy is the version scaled to fit its rung's long side at CRF 23,
+ * with the same keyframes, no B-frames and every frame at its own time, so stepping and seeking stay frame-exact; only
+ * the picture is compressed, and everything made from a frame (screenshots, drawings, Auto-check, the diff) still reads
+ * the version's own bytes. Heaviest first:
+ * - `hd`: at most 1920 px on the long side (a version within that keeps its size), for versions bigger than the
+ *   `light` rung shows;
+ * - `light`: at most PHONE_SIDE — the phone's copy, in `phone/` as before any other rung existed (2–12 Mbit/s for the
+ *   grainy render above), for versions of PHONE_FROM and more on the long side.
+ * Never for a partial render (it plays as the whole it makes); smaller versions play as they are.
  */
 export const PHONE_SIDE = 1280;
 const PHONE_FROM = 1000;
+export type CopyId = MediaCopy['id'];
+interface Rung {
+  id: CopyId;
+  /** Where its bytes live in the storage: `<dir>/<renderKey>.mp4`. */
+  dir: string;
+  /** The most its long side has. */
+  side: number;
+  /** The long side a version needs to get this rung. */
+  from: number;
+  /** Its URL: the media URL with this query (one URL, one set of bytes). */
+  query: string;
+}
+export const LIGHT_COPIES: readonly Rung[] = [
+  { id: 'hd', dir: 'hd', side: 1920, from: PHONE_SIDE + 1, query: 'c=hd' },
+  { id: 'light', dir: 'phone', side: PHONE_SIDE, from: PHONE_FROM, query: 'p=1' },
+];
+const rungOf = (id: CopyId): Rung => LIGHT_COPIES.find((r) => r.id === id) as Rung;
+/**
+ * A light copy is offered in the original's place only when it is clearly lighter than what would play instead: at
+ * most this share of its bytes. Beside a scrub copy (the same recipe at CRF 14) every rung is; beside a render that
+ * plays as it is (short keyframe gaps, already light) a copy at the same size can come out as heavy as the render.
+ */
+export const WORTH_SHARE = 0.7;
+/** What a player sends to ask for a light copy (POST …/copies): which rung. */
+export const CopyAsk = z.object({ id: z.enum(['hd', 'light']) });
 
-/** A phone copy's frame size: the version's, scaled to fit PHONE_SIDE, in even pixels (H.264's chroma). */
-export function phoneSize(w: number, h: number): [number, number] {
-  const k = Math.min(1, PHONE_SIDE / Math.max(w, h, 1));
+/** A light copy's frame size: the version's, scaled to fit `side`, in even pixels (H.264's chroma). */
+export function copySize(w: number, h: number, side: number): [number, number] {
+  const k = Math.min(1, side / Math.max(w, h, 1));
   const even = (x: number) => Math.max(2, Math.round((x * k) / 2) * 2);
   return [even(w), even(h)];
 }
+/** A phone copy's frame size (the `light` rung's). */
+export const phoneSize = (w: number, h: number): [number, number] => copySize(w, h, PHONE_SIDE);
 
-function phoneArgs(src: string, out: string, meta: MediaMeta = {}, size: [number, number] = [PHONE_SIDE, PHONE_SIDE]): string[] {
+function lightArgs(src: string, out: string, meta: MediaMeta = {}, size: [number, number] = [PHONE_SIDE, PHONE_SIDE]): string[] {
   const color = meta.color_space ? ['-colorspace', meta.color_space, ...(meta.color_range ? ['-color_range', meta.color_range] : [])] : [];
   return [
     ...['-v', 'error', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', `scale=${size[0]}:${size[1]}`],
@@ -97,23 +130,58 @@ export interface Playback {
   /** One URL, one set of bytes (the browser caches ranges per URL): the scrub proxy only behind ?s=1. */
   served(p: Playable, req: Request): Source;
   mediaQuery(ver: Version, p: Playable): string;
-  /** `phone`: the version's phone copy when a phone asked and it is there (its URL is the media URL with `p=1`). */
-  mediaInfo(slug: string, ver: Version, p: Playable, phone?: Source | null): MediaInfo;
   /**
-   * A phone's copy of a version bigger than a phone shows: its bytes once they exist, else null — and with `build`
-   * (a phone asked for the version), made as the scrub copy is. Never for a partial render (it plays as the whole it
-   * makes) or a version smaller than PHONE_FROM on its long side.
+   * `phone`: the version's phone copy when a phone asked and it is there (its URL is the media URL with `p=1`).
+   * `light`: what `light()` found, told as `mbps` and `copies`.
    */
+  mediaInfo(slug: string, ver: Version, p: Playable, phone?: Source | null, light?: Light): MediaInfo;
+  /**
+   * A light copy of a version (LIGHT_COPIES): its bytes once they exist, else null — and with `build` (a phone asked
+   * for the version, or a player said it needs the copy), made as the scrub copy is, once. Never for a partial render
+   * (it plays as the whole it makes) or a version smaller than the rung is for.
+   */
+  copy(review: Review, ver: Version, id: CopyId, build: boolean): Source | null;
+  /** The `light` rung, as a phone gets it. */
   phone(review: Review, ver: Version, build: boolean): Source | null;
-  /** The phone copy's query: its own URL, so its bytes never mix with another copy's ranges in a browser's cache. */
+  /**
+   * What a player may play of a version and how heavy it is: the megabits per second of what `p` plays, and the light
+   * copies that are there, being made or can be made — heaviest first, without the ones that failed or came out no
+   * lighter than what they would stand in for (WORTH_SHARE). `phone`: a phone asks, which is told of its own copy
+   * whatever its weight, as before. Reads only; nothing is made by it.
+   */
+  light(review: Review, ver: Version, p: Playable, opts?: { phone?: boolean }): Light;
+  /** A copy's query: its own URL, so its bytes never mix with another copy's ranges in a browser's cache. */
+  copyQuery(ver: Version, id: CopyId): string;
+  /** The phone copy's query (`copyQuery` of the `light` rung). */
   phoneQuery(ver: Version): string;
-  /** Whether a media request asks for the phone copy (`p=1`). */
-  wantsPhone(req: Request): boolean;
+  /** Which light copy a media request asks for (`p=1`: light, `c=hd`: hd), or null. */
+  wantsCopy(req: Request): CopyId | null;
 }
+
+/** A version's light copies as `light()` found them: a route gives each one that is there its URL (`copiesAt`). */
+export interface Light {
+  /** Megabits per second of what plays now (bytes × 8 / duration); absent when the storage can't say its size. */
+  mbps?: number;
+  copies: { id: CopyId; width: number; height: number; ready: boolean; making: boolean; mbps?: number }[];
+}
+
+/** `Light.copies` for a client: each at `base` + its query once it is there (`base`: the version's media URL, no query). */
+export const copiesAt = (playback: Playback, base: string, ver: Version, light: Light): MediaCopy[] =>
+  light.copies.map((c) => ({
+    id: c.id,
+    url: c.ready ? `${base}${playback.copyQuery(ver, c.id)}` : null,
+    ...(c.making ? { making: true } : {}),
+    width: c.width,
+    height: c.height,
+    ...(c.mbps !== undefined ? { mbps: c.mbps } : {}),
+  }));
 
 // The longest keyframe gap is a property of the bytes, so it is kept on disk by hash: after a restart a render with
 // short keyframe gaps plays natively right away, instead of being downloaded from remote storage to be probed again.
 const gopFile = (hash: string) => path.join(cacheDir(), 'gop', `${hash}.json`);
+// So is a rung found not worth keeping for a render (its copy came out no lighter than the render that plays as it
+// is): kept by render, so the copy isn't encoded again on every ask only to be thrown away again.
+const droppedFile = (render: string) => path.join(cacheDir(), 'copies', `${render}.json`);
 
 export function createPlayback(broadcast: Broadcast): Playback {
   // Longest run of frames between keyframes, from packet flags only (no decoding).
@@ -183,11 +251,20 @@ export function createPlayback(broadcast: Broadcast): Playback {
     review: Review,
     ver: Version,
     key: string,
-    { onlyIfLongGop, args = proxyArgs }: { onlyIfLongGop: boolean; args?: (src: string, out: string, meta?: MediaMeta) => string[] },
+    {
+      onlyIfLongGop,
+      args = proxyArgs,
+      keep,
+    }: {
+      onlyIfLongGop: boolean;
+      args?: (src: string, out: string, meta?: MediaMeta) => string[];
+      /** Asked once the copy is encoded, with the render's file and the copy's: false throws the copy away unstored. */
+      keep?: (file: string, made: string) => Promise<boolean>;
+    },
   ): boolean {
     if (proxyJobs.has(wsKey(key))) return true;
     if (proxyFailed.has(wsKey(key))) return false;
-    if (!roomFor(key, () => buildProxy(review, ver, key, { onlyIfLongGop, args }), slugify(review.video))) return false;
+    if (!roomFor(key, () => buildProxy(review, ver, key, { onlyIfLongGop, args, keep }), slugify(review.video))) return false;
     proxyJobs.add(wsKey(key));
     const out = storage().localPath(key);
     heavy(
@@ -198,6 +275,7 @@ export function createPlayback(broadcast: Broadcast): Playback {
         fs.mkdirSync(path.dirname(out), { recursive: true });
         // A scrub copy of a long render legitimately takes a while: 3 s of wall clock per second of video at least.
         await run(FFMPEG, args(file, `${out}.tmp.mp4`, review.meta), { nice: 5, timeout: Math.max(MEDIA_TIMEOUT_MS, review.duration * 3000) });
+        if (keep && !(await keep(file, `${out}.tmp.mp4`))) return fs.rmSync(`${out}.tmp.mp4`, { force: true });
         fs.renameSync(`${out}.tmp.mp4`, out);
         await storage().commit(key, 'video/mp4');
         // the video was deleted while its copy was made (what its deletion took from storage didn't have it yet): owed
@@ -300,30 +378,106 @@ export function createPlayback(broadcast: Broadcast): Playback {
     return notYet(key);
   }
 
-  function phone(review: Review, ver: Version, build: boolean): Source | null {
-    if (ver.part || Math.max(ver.width || 0, ver.height || 0) < PHONE_FROM || !store.versionAvailable(review, ver.v)) return null;
-    const key = `phone/${renderKey(ver)}.mp4`;
+  // Rungs dropped for a render (droppedFile), by render.
+  const droppedMemo = new Map<string, Set<CopyId>>();
+  function dropped(render: string): Set<CopyId> {
+    const memo = droppedMemo.get(wsKey(render));
+    if (memo) return memo;
+    const set = new Set<CopyId>();
+    try {
+      const { dropped: ids } = JSON.parse(fs.readFileSync(droppedFile(render), 'utf8')) as { dropped?: unknown };
+      if (Array.isArray(ids)) for (const r of LIGHT_COPIES) if (ids.includes(r.id)) set.add(r.id);
+    } catch {}
+    droppedMemo.set(wsKey(render), set);
+    return set;
+  }
+  function drop(render: string, id: CopyId): void {
+    const set = dropped(render).add(id);
+    fs.mkdirSync(path.dirname(droppedFile(render)), { recursive: true });
+    fs.writeFileSync(droppedFile(render), JSON.stringify({ dropped: [...set] }));
+  }
+
+  const browserPlays = (review: Review): boolean => BROWSER_CODECS.has(review.meta?.codec || 'h264');
+  const rungFits = (ver: Version, rung: Rung): boolean => !ver.part && Math.max(ver.width || 0, ver.height || 0) >= rung.from;
+  const rungKey = (ver: Version, rung: Rung): string => `${rung.dir}/${renderKey(ver)}.mp4`;
+
+  function lightCopy(review: Review, ver: Version, id: CopyId, build: boolean): Source | null {
+    const rung = rungOf(id);
+    if (!rungFits(ver, rung) || !store.versionAvailable(review, ver.v)) return null;
+    const key = rungKey(ver, rung);
     if (storage().has(key)) return copy(key);
-    const size = phoneSize(ver.width, ver.height);
-    if (build) buildProxy(review, ver, key, { onlyIfLongGop: false, args: (src, out, meta) => phoneArgs(src, out, meta, size) });
+    if (!build || dropped(renderKey(ver)).has(id)) return null;
+    const size = copySize(ver.width, ver.height, rung.side);
+    buildProxy(review, ver, key, {
+      onlyIfLongGop: false,
+      args: (src, out, meta) => lightArgs(src, out, meta, size),
+      // The phone's rung is kept whatever it weighs (a phone is told of it as ever). Any other must be worth its
+      // place: beside a scrub copy or a proxy (this recipe at CRF 14, full size) it always is; a render that plays as
+      // it is (short keyframe gaps) can be as light as its copy, which is then dropped and remembered.
+      keep:
+        id === 'light'
+          ? undefined
+          : async (file, made) => {
+              if (!browserPlays(review) || (await maxGop(file, renderKey(ver))) > 15) return true;
+              if (fs.statSync(made).size <= fs.statSync(file).size * WORTH_SHARE) return true;
+              drop(renderKey(ver), id);
+              return false;
+            },
+    });
     return null;
   }
 
+  function light(review: Review, ver: Version, p: Playable, { phone = false } = {}): Light {
+    if (!p.ready || !p.main) return { copies: [] };
+    const s = storage();
+    const seconds = ver.duration || (ver.fps ? ver.frames / ver.fps : 0);
+    const mbps = (bytes: number | null): number | undefined => (bytes && seconds > 0 ? Math.round((bytes * 8) / seconds / 1e4) / 100 : undefined);
+    const own = p.main.key === versionOriginal(review, ver).key;
+    // what a copy stands in for, when that is the render itself for good (it plays as it is): its bytes
+    const gop = browserPlays(review) && !s.has(`scrub/${renderKey(ver)}.mp4`) ? knownGop(renderKey(ver)) : undefined;
+    const asItIs = gop !== undefined && gop <= 15 ? ver.size : null;
+    const copies: Light['copies'] = [];
+    for (const rung of LIGHT_COPIES) {
+      if (!rungFits(ver, rung)) continue;
+      const key = rungKey(ver, rung);
+      const [width, height] = copySize(ver.width, ver.height, rung.side);
+      if (s.has(key)) {
+        const bytes = s.size(key);
+        const told = phone && rung.id === 'light';
+        if (!told && asItIs !== null && bytes !== null && bytes > asItIs * WORTH_SHARE) continue;
+        const weight = mbps(bytes);
+        copies.push({ id: rung.id, width, height, ready: true, making: false, ...(weight !== undefined ? { mbps: weight } : {}) });
+      } else if (!proxyFailed.has(wsKey(key)) && !dropped(renderKey(ver)).has(rung.id)) {
+        copies.push({ id: rung.id, width, height, ready: false, making: proxyJobs.has(wsKey(key)) || waitsForRoom(key) });
+      }
+    }
+    const weight = mbps(own ? ver.size : s.size(p.main.key));
+    return { ...(weight !== undefined ? { mbps: weight } : {}), copies };
+  }
+
   // `?s=1`: the player asks for the scrub copy (mediaQuery below); anything else, the original when there is one
-  const ScrubQuery = z.object({ s: z.string().max(4).optional(), p: z.string().max(4).optional() });
+  // `?p=1` and `?c=hd`: a light copy (wantsCopy), each under its own URL
+  const ScrubQuery = z.object({ s: z.string().max(4).optional(), p: z.string().max(4).optional(), c: z.string().max(8).optional() });
   const served = (p: Playable, req: Request): Source => (p.orig && queryOr(ScrubQuery, req)?.s !== '1' ? p.orig : (p.main as Source));
   const mediaQuery = (ver: Version, p: Playable): string => `?h=${renderKey(ver).slice(0, 10)}${p.scrub === 'ready' ? '&s=1' : ''}`;
-  const phoneQuery = (ver: Version): string => `?h=${renderKey(ver).slice(0, 10)}&p=1`;
+  const copyQuery = (ver: Version, id: CopyId): string => `?h=${renderKey(ver).slice(0, 10)}&${rungOf(id).query}`;
+  const phoneQuery = (ver: Version): string => copyQuery(ver, 'light');
 
-  return {
+  const playback: Playback = {
     playable,
     preview,
     served,
     mediaQuery,
-    phone,
+    copy: lightCopy,
+    phone: (review, ver, build) => lightCopy(review, ver, 'light', build),
+    light,
+    copyQuery,
     phoneQuery,
-    wantsPhone: (req) => queryOr(ScrubQuery, req)?.p === '1',
-    mediaInfo: (slug, ver, p, phoneCopy) => ({
+    wantsCopy: (req) => {
+      const q = queryOr(ScrubQuery, req);
+      return q?.p === '1' ? 'light' : q?.c === 'hd' ? 'hd' : null;
+    },
+    mediaInfo: (slug, ver, p, phoneCopy, found) => ({
       url: p.ready ? `/media/${encodeURIComponent(slug)}/v${ver.v}${mediaQuery(ver, p)}` : null,
       ready: p.ready,
       preparing: !!p.preparing,
@@ -332,8 +486,11 @@ export function createPlayback(broadcast: Broadcast): Playback {
       scrub: p.scrub || null,
       error: p.error || null,
       ...(phoneCopy ? { phone: `/media/${encodeURIComponent(slug)}/v${ver.v}${phoneQuery(ver)}` } : {}),
+      ...(found?.mbps !== undefined ? { mbps: found.mbps } : {}),
+      ...(found?.copies.length ? { copies: copiesAt(playback, `/media/${encodeURIComponent(slug)}/v${ver.v}`, ver, found) } : {}),
     }),
   };
+  return playback;
 }
 
 /**

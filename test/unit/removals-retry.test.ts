@@ -320,9 +320,9 @@ test('a same-name upload first removes the rest of what the deleted video owes; 
 test('each key is crossed out as it goes, not when the pass ends', async () => {
   const k = await video('steps.mp4');
   await deleteRefused(k.slug);
-  // its V1 and its render's three copies
+  // its V1 and its render's four copies (scrub, proxy, the phone's and the hd one)
   const owed = pending().length;
-  assert.equal(owed, 4, JSON.stringify(pending()));
+  assert.equal(owed, 5, JSON.stringify(pending()));
   bunny.deleteDelayMs = 400;
   try {
     const pass = store.finishRemovals();

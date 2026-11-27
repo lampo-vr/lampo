@@ -422,10 +422,12 @@ export const ensureRefFile = (slug: string, file: string): Promise<string | null
 export const refFiles = (r: NoteRef): string[] => [r.file, r.still, r.strip, r.end].filter((f): f is string => !!f);
 /**
  * The storage keys of a render's playback copies, by its renderKey (server/playback.ts: the scrub copy — full size, in
- * effect the video —, the proxy of a codec browsers can't play, a phone's copy; a part's whole video, lib/splice.ts):
+ * effect the video —, the proxy of a codec browsers can't play, the light copies (a phone's in phone/, the bigger one in hd/); a part's whole
+ * video, lib/splice.ts):
  * in cache/ on this disk, else in the bucket and its working copies. Any of them is made again when a player needs it.
  */
-export const playbackKeys = (key: string): string[] => ['scrub', 'proxies', 'phone'].map((dir) => `${dir}/${key}.mp4`);
+const PLAYBACK_DIRS = ['scrub', 'proxies', 'phone', 'hd'];
+export const playbackKeys = (key: string): string[] => PLAYBACK_DIRS.map((dir) => `${dir}/${key}.mp4`);
 /** Whether a video of the workspace running now (an archived one too) still has the render with this renderKey. */
 export const renderKept = (key: string): boolean => listReviews().some((r) => r.versions.some((x) => renderKey(x) === key));
 /** At most this many references on one note. */
@@ -1761,7 +1763,8 @@ function changePending(file: string, fn: (keys: PendingRemoval[]) => PendingRemo
 // fix previews, by name) and its renders' playback copies. Never a whole prefix: a new video under the same name puts
 // its bytes under the same prefix before its review exists, and `versions/` can't be made again.
 const SLUG_KEY = /^(?:versions|previews|refs)\/([^/]+)\/[^/]+$/;
-const COPY_KEY = /^(?:scrub|proxies|phone)\/([^/]+)\.mp4$/;
+// one list for both: a kind of copy written down to go (playbackKeys) that this didn't know stayed for good
+const COPY_KEY = new RegExp(`^(?:${PLAYBACK_DIRS.join('|')})/([^/]+)\\.mp4$`);
 /** The video id an exact key of a video's own is under (its versions, references, fix previews), else null. */
 const slugOfKey = (key: string): string | null => SLUG_KEY.exec(key)?.[1] ?? null;
 /** The video id is someone's again: a review under it, or an import filling it. */

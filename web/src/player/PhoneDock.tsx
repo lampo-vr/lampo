@@ -11,7 +11,9 @@ import { Select } from '../ui/select.tsx';
 import { useFrame } from './frameStore.ts';
 import { DEVICES } from './phone/devices.ts';
 import { type PhoneView, viewChoice } from './phone/view.ts';
+import { QualityRow } from './Quality.tsx';
 import { type Playback, RATES } from './usePlayback.ts';
+import type { Quality } from './useQuality.ts';
 import type { Preset } from './zones.ts';
 
 /** The timecode line: the one part of the phone's transport that follows playback frame by frame (the buttons beside
@@ -68,6 +70,8 @@ interface PhoneToolsProps {
   preset: Preset;
   onPreset: (id: string) => void;
   phone: PhoneView;
+  /** Which copy of the version plays, and the choice of it (useQuality.ts): a row behind More. */
+  quality?: Quality;
   /** Where the timeline puts its zoom (Timeline.tsx `zoomAt`): in this row, before More. */
   zoomSlot?: (el: HTMLDivElement | null) => void;
 }
@@ -77,14 +81,14 @@ const zoom = (detail: 'in' | 'out' | 'fit') => window.dispatchEvent(new CustomEv
 /** One row that fits a phone: in, out, loop, speed, sound and the timeline's zoom where a thumb reaches them, quiet (no
  * box around each), and the rest — the in/out range, the zoom's steps, safe zones, the phone view — behind More. It used
  * to be one strip of ten boxes that scrolled off the screen's edge; the zoom had a row of its own above the timeline. */
-export function PhoneTools({ pb, fps, presets, preset, onPreset, phone, zoomSlot }: PhoneToolsProps) {
+export function PhoneTools({ pb, fps, presets, preset, onPreset, phone, quality, zoomSlot }: PhoneToolsProps) {
   const { inPt, outPt, loop, muted, rate } = pb;
   // In and Out take the frame on screen when tapped: the row doesn't render per frame for it
   const frame = () => pb.live.get();
   const [more, setMore] = useState(false);
   const marked = inPt != null || outPt != null;
   // something behind More is switched on: the button says so, like a filter count
-  const busy = marked || preset.id !== 'none' || !!phone.device;
+  const busy = marked || preset.id !== 'none' || !!phone.device || (!!quality && quality.choice !== 'auto');
   return (
     <div className="ptools" role="toolbar" aria-label={t('Playback tools')}>
       <button type="button" className={`btn ghost ${inPt != null ? 'on' : ''}`} onClick={() => pb.setIn(frame())} aria-label={t('Set in point')}>
@@ -162,6 +166,7 @@ export function PhoneTools({ pb, fps, presets, preset, onPreset, phone, zoomSlot
               </button>
             </fieldset>
           </div>
+          {quality && <QualityRow q={quality} />}
           {/* the two choices as on the desktop, in its words: the safe zones (only the zones, over the picture), then the
               phone view (Off, Full height or an app's interface around the picture) and, while it is on, the phone */}
           <div className="pt-row">

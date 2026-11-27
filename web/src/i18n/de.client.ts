@@ -71,6 +71,21 @@ export const client: Record<ClientKey, string> = {
   'client::Saving the frame…': 'Frame wird gespeichert …',
   'client::Sent back to the editor': 'Zurück an den Schnitt',
   'client::Speed': 'Geschwindigkeit',
+  // the playback quality (player/Quality.tsx), as in the team's player
+  'client::Auto': 'Auto',
+  'client::Frames and timecodes are exact; the picture is compressed.': 'Frames und Timecodes sind exakt, das Bild ist komprimiert.',
+  'client::Full quality': 'Volle Qualität',
+  'client::Getting {quality} ready…': '{quality} wird vorbereitet …',
+  'client::Light {n}p': 'Light {n}p',
+  'client::Light copy · {n}p': 'Light-Kopie · {n}p',
+  'client::Loading the whole video · {n} %': 'Das ganze Video wird geladen · {n} %',
+  'client::Loading the whole video…': 'Das ganze Video wird geladen …',
+  'client::Stop loading the whole video': 'Laden des ganzen Videos abbrechen',
+  'client::This connection is slower than the lightest copy plays. Loaded whole, the video plays and scrubs without waiting.':
+    'Diese Verbindung ist langsamer, als die leichteste Kopie abspielt. Ganz geladen läuft das Video ohne Warten, auch beim Scrubben.',
+  'client::Original': 'Original',
+  'client::Playback quality': 'Wiedergabequalität',
+  'client::Playback quality: {quality}': 'Wiedergabequalität: {quality}',
   'client::Shared by {name}': 'Geteilt von {name}',
   'client::Read only: this link doesn’t take new notes.': 'Nur zum Lesen: Dieser Link nimmt keine neuen Notizen an.',
   'client::So {name} knows who wrote each note. The team sees your notes, and so does anyone with this link or another that shows the notes from all links.':

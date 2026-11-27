@@ -21,11 +21,24 @@ import { stageForReview } from '../../lib/stageContext.ts';
 import * as store from '../../lib/store.ts';
 import { isAgent, NOTE_KINDS, SEVERITIES, STATUSES } from '../../lib/time.ts';
 import { TEXT_EDIT_MAX } from '../../lib/transcript.ts';
-import type { Comment, FrameRange, MediaInfo, NoteRecording, PartRequest, PartSuggestion, ReviewResponse, Shape, Version, VoiceNote } from '../../lib/types.ts';
+import type {
+  Comment,
+  CopiesResponse,
+  FrameRange,
+  MediaInfo,
+  NoteRecording,
+  PartRequest,
+  PartSuggestion,
+  ReviewResponse,
+  Shape,
+  Version,
+  VoiceNote,
+} from '../../lib/types.ts';
 import type { ServerContext } from '../context.ts';
 import { countStep, noticeMoment } from '../funnel.ts';
 import { accountOf, agentView, finalLock, getReview, getVersion, isOwn, metaOf, sanitizeDrawing, signOffByPerson, summary, versionBytes } from '../helpers.ts';
 import { body, commentId, fail, failFrom, fromPhone, parse, query, router } from '../http.ts';
+import { CopyAsk, copiesAt } from '../playback.ts';
 import { checkWake, startAgent } from '../wake.ts';
 import { archivedList } from './library.ts';
 import { InlineRefInput } from './refs.ts';
@@ -261,8 +274,12 @@ export function reviewRoutes(ctx: ServerContext): Router {
     // a phone plays a copy its screen and connection can take: the newest version's is made when a phone first asks
     const phone = fromPhone(req);
     const newest = review.versions.at(-1)?.v;
-    for (const ver of review.versions)
-      media[ver.v] = playback.mediaInfo(slug, ver, playback.playable(review, ver), phone ? playback.phone(review, ver, ver.v === newest) : null);
+    // …and any player is told how heavy each version plays and which light copies it has or can ask for (the route
+    // below); telling makes none
+    for (const ver of review.versions) {
+      const p = playback.playable(review, ver);
+      media[ver.v] = playback.mediaInfo(slug, ver, p, phone ? playback.phone(review, ver, ver.v === newest) : null, playback.light(review, ver, p, { phone }));
+    }
     const out: ReviewResponse = {
       slug,
       review: agentView.review(req, review),
@@ -272,6 +289,20 @@ export function reviewRoutes(ctx: ServerContext): Router {
       dataDir: dataDir(req, slug),
       user: ctx.actor(req),
     };
+    res.json(out);
+  });
+
+  // A player says it needs a light copy of a version (its connection doesn't carry what plays: web/src/player/quality.ts):
+  // the copy is made, once (server/playback.ts), and the review is announced when it is there. It answers the version's
+  // copies as they stand now. Asking is part of watching (`view`): no more than opening the version on a phone does.
+  r.post('/api/review/:slug/versions/:v/copies', express.json({ limit: '4kb' }), (req, res) => {
+    const review = getReview(req.params.slug);
+    const ver = getVersion(review, req.params.v);
+    const { id } = body(CopyAsk, req);
+    playback.copy(review, ver, id, true);
+    const p = playback.playable(review, ver);
+    const found = playback.light(review, ver, p, { phone: fromPhone(req) });
+    const out: CopiesResponse = { copies: copiesAt(playback, `/media/${encodeURIComponent(req.params.slug)}/v${ver.v}`, ver, found) };
     res.json(out);
   });
 

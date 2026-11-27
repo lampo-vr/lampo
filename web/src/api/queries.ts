@@ -222,7 +222,8 @@ export const useGuestReview = (token: string, slug: string | null, v: number | n
         ? askAgainIn(q.state.error, guestPoll.refetchInterval)
         : q.state.data?.busy
           ? 15_000
-          : q.state.data?.preparing
+          : // …or a light copy the page asked for (player/useQuality.ts)
+            q.state.data?.preparing || q.state.data?.copies?.some((c) => c.making)
             ? 3000
             : guestPoll.refetchInterval,
   });

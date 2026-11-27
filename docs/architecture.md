@@ -145,7 +145,14 @@ links.
 3. **Playback.** The browser plays the original when it can decode it, or a playback proxy (ProRes and similar). Once
    the scrub copy is ready, the player switches to it while paused. A phone plays a copy made for it the first time
    one asks (at most 1280 px, CRF 23, the scrub copy's keyframes: the scrub copy's bytes stalled a phone's play),
-   switched to the same way. A partial render plays as the whole video: the
+   switched to the same way. Any player may ask for a light copy when its connection doesn't carry what plays: the
+   phone's (`light`) or one at most 1920 px (`hd`), same recipe, each made once on the first ask and offered only
+   when clearly lighter than what it stands in for. The player's quality choice (Auto by default) picks between
+   them and the original and says which copy plays; frames and timecodes are the same on every one. Paused on a
+   frame of a copy, the player lays that frame from the version's own bytes over it (the frame route's `size=still`)
+   and says "Original frame"; on a line slower than the lightest copy, Auto fetches that copy whole and plays it from
+   memory (at most 256 MB), so playing and scrubbing stop depending on the line. A partial
+   render plays as the whole video: the
    version it patches with the part's frames in their place, spliced once into the scrub copy's place, every frame
    keeping its number.
 4. **Review.** A note records the frame, drawing, tags and severity. The server grabs the exact frame with ffmpeg from

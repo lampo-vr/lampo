@@ -1,6 +1,6 @@
 // Transport row: step/play, timecode (hover: source clip), in/out, loop, speed, mute; the timeline's zoom; safe zones,
 // phone view — two choices, each drawing one thing: the zones over the picture, the phone and an app's interface around
-// it. One row at desktop widths: the marked section shows on the timeline, not here, and labels fold to their icons
+// it — and before them the playback quality (Quality.tsx), where the version has light copies. One row at desktop widths: the marked section shows on the timeline, not here, and labels fold to their icons
 // (the zoom's level too, where the row is short).
 
 import type { Ref } from 'react';
@@ -12,8 +12,11 @@ import { Select } from '../ui/select.tsx';
 import { useFrame } from './frameStore.ts';
 import { DEVICES } from './phone/devices.ts';
 import type { PhoneView } from './phone/view.ts';
+import { QualityMenu } from './Quality.tsx';
+import { Stack } from './Stack.tsx';
 import { phoneArt } from './Stage.tsx';
 import { type Playback, RATES } from './usePlayback.ts';
+import type { Quality } from './useQuality.ts';
 import type { Preset } from './zones.ts';
 
 interface TransportProps {
@@ -26,6 +29,8 @@ interface TransportProps {
   preset: Preset;
   onPreset: (id: string) => void;
   phone: PhoneView;
+  /** Which copy of the version plays, and the choice of it (useQuality.ts); none before there is a video. */
+  quality?: Quality;
   /** I / O from the buttons, as the keys do them (an in after the out starts a new section). */
   onIn?: (f: number) => void;
   onOut?: (f: number) => void;
@@ -66,7 +71,7 @@ function TransportTimecode({ pb, fps, N, srcMap, srcFile }: Pick<TransportProps,
   );
 }
 
-export function Transport({ pb, fps, N, srcMap, srcFile, presets, preset, onPreset, phone, onIn, onOut, zoomSlot }: TransportProps) {
+export function Transport({ pb, fps, N, srcMap, srcFile, presets, preset, onPreset, phone, quality, onIn, onOut, zoomSlot }: TransportProps) {
   const { playing, revSpeed, rate, inPt, outPt, loop, muted } = pb;
   // the frame on screen when a button is pressed: only the timecode follows playback frame by frame
   const frame = () => pb.live.get();
@@ -171,6 +176,8 @@ export function Transport({ pb, fps, N, srcMap, srcFile, presets, preset, onPres
         </div>
       )}
       <div className="group right">
+        {/* what plays: Auto, the original or a light copy; nothing where the version has no copies */}
+        {quality && <QualityMenu q={quality} />}
         {/* the safe zones: a menu behind one button, its words folding to the icon where the row is short. It draws only
             the zones (the stripes, the guides), with the phone view on or off — there on the picture as the phone shows
             it; an app's interface is the phone view's own choice, beside it. */}
@@ -214,19 +221,6 @@ export function Transport({ pb, fps, N, srcMap, srcFile, presets, preset, onPres
         />
       </div>
     </div>
-  );
-}
-
-/** A label as wide as its longest word: the others lie hidden in the same cell, so a new choice never moves the row. */
-function Stack({ words, word }: { words: string[]; word: string }) {
-  return (
-    <span className="lbl tr-stack">
-      {[...new Set(words)].map((w) => (
-        <span key={w} className={w === word ? undefined : 'ghost'} aria-hidden={w === word ? undefined : true}>
-          {w}
-        </span>
-      ))}
-    </span>
   );
 }
 

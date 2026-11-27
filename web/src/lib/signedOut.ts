@@ -4,8 +4,10 @@
 // unfinished — and goes, in localStorage and sessionStorage alike. A new key is the account's unless it is listed here.
 import { LANG_KEY, THEME_KEY } from '../../../lib/themeBoot.ts';
 
-/** The device's choices (theme, language) and a review link visitor's own (guest/watch.ts, guest/guest.ts). */
-export const DEVICE_KEYS: ReadonlySet<string> = new Set([THEME_KEY, LANG_KEY, 'vr.g.visitor', 'vr.guestName']);
+/** The device's choices (theme, language), what it knows of its connection (the playback quality picked and the line's
+ * measured speed: player/useQuality.ts — a place's, not an account's) and a review link visitor's own (guest/watch.ts,
+ * guest/guest.ts). */
+export const DEVICE_KEYS: ReadonlySet<string> = new Set([THEME_KEY, LANG_KEY, 'vr.quality', 'vr.line', 'vr.g.visitor', 'vr.guestName']);
 /** Whose kept data IndexedDB holds (api/persist.ts WHO): forgetPersisted (api/persistWrite.ts) reads it to delete that
  * data, then removes it itself. Named here, not imported: this module stays free of the browser-only persist code. */
 export const LEFT_TO_FORGET_PERSISTED = 'vr.cache.who';

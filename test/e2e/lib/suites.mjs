@@ -105,6 +105,10 @@ const SECONDS = {
   // the toast stack: collapsed, opened by hover with every timer waiting, a dismissal, reduced motion, a phone's swipe
   toasts: 14,
   zoom: 17,
+  // the playback quality: a copy picked and made, the original's frame on a rested copy, a section on repeat and a
+  // compare across a change of copy, Auto on a throttled line through to the whole video loaded (about 20 s of it),
+  // German, a phone, review links (measured alone, 2026-11-26: 45 s)
+  'light-copies': 50,
   // a folder's zip, then one version from the player's and a card's ⋯, the menus at 1440 and 390 in both themes
   download: 14,
   status: 12,

@@ -94,7 +94,8 @@ export function useCompareSide(token: string, d: GuestReview, cmp: CompareState 
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
     // while its copy is being made, ask again soon; once it plays, its address stays as it is
-    refetchInterval: (x) => (x.state.data?.busy ? 15_000 : x.state.data?.preparing ? 3000 : false),
+    // …and while a light copy this page asked for is being made
+    refetchInterval: (x) => (x.state.data?.busy ? 15_000 : x.state.data?.preparing || x.state.data?.copies?.some((c) => c.making) ? 3000 : false),
   });
   const known = d.versions.find((x) => x.v === bv);
   const data = q.data && q.data.v === bv ? q.data : null;
@@ -105,6 +106,8 @@ export function useCompareSide(token: string, d: GuestReview, cmp: CompareState 
   const frames = data?.frames ?? d.frames;
   // usePlayback keys B's sync on this object: the same one while nothing about B changed
   const b = useMemo<BSource | null>(() => (on && bv !== null ? { src, W, H, fps, frames, label: `V${bv}` } : null), [on, bv, src, W, H, fps, frames]);
+  // what B can play besides `src`: its weight and its light copies (the quality choice picks: player/useQuality.ts)
+  const sources = useMemo(() => (data ? { url: data.media, mbps: data.mbps, copies: data.copies } : null), [data]);
   const note = !on
     ? null
     : q.error
@@ -112,5 +115,5 @@ export function useCompareSide(token: string, d: GuestReview, cmp: CompareState 
       : data && !data.media
         ? t('client::Getting V{v} ready…', { v: bv })
         : null;
-  return { b, bv: on ? bv : null, note };
+  return { b, bv: on ? bv : null, note, sources };
 }

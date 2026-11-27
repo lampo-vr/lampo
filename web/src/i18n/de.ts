@@ -3,7 +3,8 @@
 // prüfen (check a fix: Passt so / Stimmt noch nicht), freigeben / Freigabe (approve), Version (never "Render"),
 // Review-Link, In Abstimmung (out for review) / per Link freigegeben (approved via link) — wer über einen Link schaut,
 // ist nie „Kunde“: „über den Review-Link“, „Besucher“ oder der Name —, Auslieferung (the delivery link), Projekt /
-// Ordner, Frame, Timecode, Vergleich (nebeneinander · Wischblende · Überlagerung), Auto-Check, Posteingang, Agent
+// Ordner, Frame, Timecode, Vergleich (nebeneinander · Wischblende · Überlagerung), Auto-Check, Posteingang,
+// Light-Kopie (a light copy, „Light 720p“: „Light“ bleibt englisch; nie „Proxy“) unter Wiedergabequalität, Agent
 // (zuweisen; „er“). Die Arbeit eines Agenten an einem Video hat kein Nomen: gesagt wird, was geschieht („behebt 3 von 6“,
 // „rendert V4“), Früheres nach seiner Version („V4 · Claude Code · 12 Min.“); Korrekturen prüfen. Severities: Muss ·
 // Sollte · Kann · Idee.
@@ -1094,6 +1095,22 @@ const owner: Record<Exclude<Key, ClientKey>, string> = {
   'Play changes': 'Änderungen abspielen',
   'Play only what changed, with 0.6 s around each change': 'Nur Geändertes abspielen, mit 0,6 s um jede Änderung',
   'Playback speed': 'Wiedergabetempo',
+  // the playback quality (player/Quality.tsx): Auto, the original or a light copy, and the label for the copy that plays
+  Auto: 'Auto',
+  'Frames and timecodes are exact; the picture is compressed.': 'Frames und Timecodes sind exakt, das Bild ist komprimiert.',
+  'Getting {quality} ready…': '{quality} wird vorbereitet …',
+  'Light {n}p': 'Light {n}p',
+  'Light copy · {n}p': 'Light-Kopie · {n}p',
+  'Loading the whole video · {n} %': 'Das ganze Video wird geladen · {n} %',
+  'Loading the whole video…': 'Das ganze Video wird geladen …',
+  'Original frame': 'Originalbild',
+  'Stop loading the whole video': 'Laden des ganzen Videos abbrechen',
+  'This connection is slower than the lightest copy plays. Loaded whole, the video plays and scrubs without waiting.':
+    'Diese Verbindung ist langsamer, als die leichteste Kopie abspielt. Ganz geladen läuft das Video ohne Warten, auch beim Scrubben.',
+  'This frame is from the original, as a high-quality still: judge the picture here. It plays from the light copy ({n}p).':
+    'Dieser Frame stammt aus dem Original, als Standbild in hoher Qualität: Hier lässt sich das Bild beurteilen. Abgespielt wird die Light-Kopie ({n}p).',
+  'Playback quality': 'Wiedergabequalität',
+  'Playback quality: {quality}': 'Wiedergabequalität: {quality}',
   'Playback tools': 'Wiedergabe-Werkzeuge',
   'Preparing a browser-playable copy of this version…': 'Eine im Browser abspielbare Kopie dieser Version wird vorbereitet …',
   'The server is busy: this version can be played in a few minutes.': 'Der Server ist ausgelastet: Diese Version lässt sich in ein paar Minuten abspielen.',

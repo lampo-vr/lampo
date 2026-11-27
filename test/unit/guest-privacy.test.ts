@@ -484,7 +484,13 @@ test('compare: a link that shows every version plays another one beside it; a ne
       const x = JSON.parse(r.text);
       return x.media ? x : null;
     }, `${body.label}: V1's media`);
-    assert.deepEqual(Object.keys(answer).sort(), ['fps', 'frames', 'height', 'media', 'v', 'width'], `${body.label}: nothing else: ${JSON.stringify(answer)}`);
+    // …and how heavy that copy plays (`mbps`: megabits, for the player's quality choice; a version this small has no
+    // light copies to list)
+    assert.deepEqual(
+      Object.keys(answer).sort(),
+      ['fps', 'frames', 'height', 'mbps', 'media', 'v', 'width'],
+      `${body.label}: nothing else: ${JSON.stringify(answer)}`,
+    );
     assert.deepEqual([answer.v, answer.width, answer.height, answer.fps], [1, 160, 90, 30], body.label);
     assert.match(answer.media, new RegExp(`^/media/g/${token}/${id}/v1\\?`), `${body.label}: the link's own media URL for V1`);
     const media = await guest('GET', answer.media, undefined, { range: 'bytes=0-1023' });

@@ -36,15 +36,27 @@ test('sign-out removes every vr. key but the device’s own and the review-link 
     'vr.lang': 'de',
     'vr.g.visitor': 'abcdefghijklmnop',
     'vr.guestName': 'Mia',
+    // the place's connection, not the account's: the playback quality picked and the line's measured speed
+    'vr.quality': '{"choice":"light"}',
+    'vr.line': '{"mbps":8.2,"at":1,"starved":1}',
     'other-site-key': 'kept',
   });
   const tab = storage({ 'vr.lastLibrary': '#/folder/Acme', 'vr.library': '{"q":"Acme"}' });
   forgetAccountStorage(local);
   forgetAccountStorage(tab);
   // whose kept data IndexedDB holds stays for forgetPersisted, which reads it to delete that data, then removes it
-  assert.deepEqual([...local.map.keys()].sort(), ['other-site-key', 'vr.cache.who', 'vr.g.visitor', 'vr.guestName', 'vr.lang', 'vr.theme']);
+  assert.deepEqual([...local.map.keys()].sort(), [
+    'other-site-key',
+    'vr.cache.who',
+    'vr.g.visitor',
+    'vr.guestName',
+    'vr.lang',
+    'vr.line',
+    'vr.quality',
+    'vr.theme',
+  ]);
   assert.deepEqual([...tab.map.keys()], []);
-  assert.deepEqual([...DEVICE_KEYS].sort(), ['vr.g.visitor', 'vr.guestName', 'vr.lang', 'vr.theme']);
+  assert.deepEqual([...DEVICE_KEYS].sort(), ['vr.g.visitor', 'vr.guestName', 'vr.lang', 'vr.line', 'vr.quality', 'vr.theme']);
 });
 
 test('sign-out removes the uploads the account left unfinished (tus’s resume entries: where they went, their names)', () => {

@@ -1,0 +1,43 @@
+/* The playback quality's label on the stage (player/Quality.tsx): which copy plays, whenever it isn't the original.
+   A quiet chip on the stage's dark ground at its foot, above whatever the foot holds (--q-lift). */
+.q-label {
+  position: absolute;
+  left: var(--sp-3);
+  bottom: calc(var(--sp-3) + var(--q-lift, 0px));
+  z-index: 5;
+}
+.q-label.coming {
+  color: var(--muted);
+}
+/* loading the whole video: its words and a small stop, in the same chip */
+.q-label.loading {
+  gap: var(--sp-1);
+  padding-right: var(--sp-0_5);
+}
+.q-label .q-stop {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  cursor: pointer;
+}
+.q-label .q-stop:hover:where(:not(:disabled)) {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+.q-label .q-stop:focus-visible {
+  outline: var(--focus-width) solid var(--fg);
+  outline-offset: var(--focus-offset);
+}
+@media (pointer: coarse) {
+  .q-label.loading {
+    height: 28px;
+  }
+  .q-label .q-stop {
+    width: 28px;
+    height: 28px;
+  }
+}

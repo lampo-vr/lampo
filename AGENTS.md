@@ -37,6 +37,7 @@ adapters, everyone signs in, teams in workspaces). Clients review through review
 | `lib/cli.ts`, `mcp/`, `bin/` | the agent interfaces; tools in `mcp/tools/`, their rights in `mcp/access.ts` |
 | `lib/playbook*.ts` | playbooks: editing, suggestions, files, what agents read |
 | `lib/publish/` | publishing a final video: posts and the gate, the platforms' limits (browser-safe `platforms.ts`), connections with sealed secrets, the YouTube and Zernio adapters, the queue, the kit; every request through `net.ts` ([docs/publishing.md](docs/publishing.md)) |
+| `server/playback.ts` | what the browser plays: the version, its scrub copy or proxy, the light copies (made on request); range streaming |
 | `server/app.ts`, `server/routes/*` | Express 5 app: guard, SSE, routes, one error handler; `server/index.ts` is the process |
 | `web/src/` | React 19 UI: `api/` (TanStack Query), `player/`, `library/`, `inbox/`, `guest/`, `settings/`, `ui/`, … |
 | `test/unit`, `test/e2e`, `test/mcp-e2e.ts` | tests; every one builds its own throwaway store |
@@ -123,7 +124,7 @@ mode" (never "verify" in the UI; the data status stays `verified`) · *Agent*, *
 to") · *Copy for an agent* · *Review link*, its kinds *Review* · *Watch only* · *Delivery* (watch and download) ·
 *Embed* (one video's player on another site, German *Einbettung*; its code is the "embed code") · the stages read … → *Approved* → *Out for review* → *Approved via link* → *Final* (data: `with_client`, `client_approved`);
 whoever reviews through a link is never "client" in UI text: the link's name, "via review link", "visitors"
-("reviewer" is a workspace role) · *Inbox* only for the person's to-do list · counted musts are "must-fix" · a range is
+("reviewer" is a workspace role) · what plays instead of a version on a slow line is a *light copy*, named by its height ("Light 720p", German *Light-Kopie*, the name "Light 720p" as in English; never "proxy"), chosen under *Playback quality* (Auto · Original · the copies) · *Inbox* only for the person's to-do list · counted musts are "must-fix" · a range is
 a "section".
 Agent-facing text (`lib/stage.ts`, `lampo`, MCP, INBOX.md) keeps its words; the UI maps them. The product is Lampo,
 and so is everything people and agents type: the `lampo` command and `lampo-mcp`, `LAMPO_*` settings (read through

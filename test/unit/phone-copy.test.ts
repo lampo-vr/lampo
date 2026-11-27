@@ -1,8 +1,10 @@
 // A phone plays a copy made for it (server/playback.ts): the scrub copy is full size at CRF 14, more than a phone's
 // connection carries. A phone (its User-Agent) asking for a version bigger than PHONE_FROM gets `phone` (the team's
 // player) or `phoneMedia` (a review link) once the copy exists: at most 1280 px on the long side, every frame at its
-// own time, no B-frames, a keyframe every 10 frames, so stepping stays frame-exact. A computer is never told of one,
-// a small version gets none, and `?p=1` never streams other bytes than the phone copy's.
+// own time, no B-frames, a keyframe every 10 frames, so stepping stays frame-exact. `phone` / `phoneMedia` name it to a
+// phone alone, which plays it without asking; a computer is no longer kept from it — it learns of the same copy, under
+// the same URL, as the `light` entry of `copies` and plays it when its player chooses to (light-copies.test.ts). A
+// small version gets none, and `?p=1` never streams other bytes than the phone copy's.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -74,7 +76,7 @@ const longestGop = (file: string): number => {
   return worst + 1;
 };
 
-test('a computer is never told of a phone copy; a phone gets one for a big version, frame-exact and phone-sized', async () => {
+test('`phone` is never told to a computer; a phone gets its copy for a big version, frame-exact and phone-sized', async () => {
   const page = `/api/review/${encodeURIComponent(big.slug)}`;
   const desk = (await get(page, MAC)).json();
   assert.equal(desk.media[1].phone, undefined, 'a computer plays the scrub copy or the render');
@@ -96,9 +98,12 @@ test('a computer is never told of a phone copy; a phone gets one for a big versi
   assert.equal(got.length, want.length, 'every frame');
   for (const [i, t] of got.entries()) assert.ok(Math.abs(t - want[i]) < 1e-3, `frame ${i} at ${t}, the render has it at ${want[i]}`);
   assert.ok(media.body.length < fs.statSync(big.file).size * 4, 'not the size of the scrub copy');
-  // An Android phone gets the same copy; a computer still isn't told of it.
+  // An Android phone gets the same copy; a computer still isn't told to play it (`phone`), but that it is there to
+  // choose: the same bytes under the same URL, in `copies`.
   assert.equal((await get(page, ANDROID)).json().media[1].phone, url);
-  assert.equal((await get(page, MAC)).json().media[1].phone, undefined);
+  const forDesk = (await get(page, MAC)).json().media[1];
+  assert.equal(forDesk.phone, undefined);
+  assert.equal(forDesk.copies.find((c: { id: string }) => c.id === 'light')?.url, url, 'the one light copy of the version');
 });
 
 test('a small version plays as it is on a phone: no copy, and its phone URL streams nothing', async () => {
@@ -119,5 +124,5 @@ test('a review link: a phone plays the phone copy (never the original), a comput
   assert.notEqual(md5(media.body), md5(fs.readFileSync(big.file)), 'never the original');
   const owner = (await get(`/api/review/${encodeURIComponent(big.slug)}`, IPHONE)).json().media[1].phone;
   assert.equal(md5(media.body), md5((await get(owner, IPHONE)).body), 'the one phone copy of the version');
-  assert.equal((await get(page, MAC, true)).json().phoneMedia, undefined, 'a computer is never told of it');
+  assert.equal((await get(page, MAC, true)).json().phoneMedia, undefined, '`phoneMedia` is a phone’s; a computer chooses from `copies`');
 });

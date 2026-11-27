@@ -28,6 +28,8 @@ const IDLE: Playback = {
   setVideo: noop,
   setB: noop,
   videoRef: { current: null },
+  video: null,
+  held: null,
   frame: 0,
   frameRef: { current: 0 },
   live: createFrameStore(0),

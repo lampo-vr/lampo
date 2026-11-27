@@ -43,6 +43,7 @@ import { isAgent } from '../../../lib/time.ts';
 import { TEXT_EDIT_MAX } from '../../../lib/transcript.ts';
 import type {
   Comment,
+  CopiesResponse,
   FrameRange,
   GuestCompareResponse,
   GuestLinkResponse,
@@ -60,6 +61,7 @@ import type { ServerContext } from '../../context.ts';
 import { countStep, noticeMoment, onSample } from '../../funnel.ts';
 import { metaOf, sanitizeDrawing, versionBytes } from '../../helpers.ts';
 import { body, commentId, fail, failFrom, fromPhone, parse, query, router, VersionQuery } from '../../http.ts';
+import { CopyAsk, copiesAt } from '../../playback.ts';
 import { freeBytes } from '../../ready.ts';
 import { addInlineRef, attachInline, refOfFile, sendRefFile } from '../refs.ts';
 import { shotsToFollow } from '../review.ts';
@@ -552,6 +554,8 @@ export function guestRoutes(ctx: ServerContext): Router {
     const play = p.download === 'original' ? playback.playable(review, ver) : playback.preview(review, ver);
     // a phone plays its own copy once it is there (server/playback.ts), asked for by opening the version on one
     const phoneCopy = phone && play.ready ? playback.phone(review, ver, true) : null;
+    // any visitor's player is told how heavy the link's copy plays and which light copies there are or can be asked for
+    const found = playback.light(review, ver, play, { phone });
     return {
       ...whose(share),
       slug: id,
@@ -565,6 +569,8 @@ export function guestRoutes(ctx: ServerContext): Router {
       duration: ver.duration,
       media: play.ready ? `/media/g/${share.token}/${id}/v${ver.v}${playback.mediaQuery(ver, play)}` : null,
       ...(phoneCopy ? { phoneMedia: `/media/g/${share.token}/${id}/v${ver.v}${playback.phoneQuery(ver)}` } : {}),
+      ...(found.mbps !== undefined ? { mbps: found.mbps } : {}),
+      ...(found.copies.length ? { copies: copiesAt(playback, `/media/g/${share.token}/${id}/v${ver.v}`, ver, found) } : {}),
       ...(play.preparing ? { preparing: true } : {}),
       ...(play.busy ? { busy: true } : {}),
       waveform: `/api/g/${share.token}/waveform/${id}?v=${ver.v}`,
@@ -608,6 +614,7 @@ export function guestRoutes(ctx: ServerContext): Router {
     const id = guestId(share, slugify(review.video));
     const p = perms(share);
     const play = p.download === 'original' ? playback.playable(review, ver) : playback.preview(review, ver);
+    const found = playback.light(review, ver, play, { phone: fromPhone(req) });
     const out: GuestCompareResponse = {
       v: ver.v,
       fps: ver.fps,
@@ -615,9 +622,31 @@ export function guestRoutes(ctx: ServerContext): Router {
       width: ver.width,
       height: ver.height,
       media: play.ready ? `/media/g/${share.token}/${id}/v${ver.v}${playback.mediaQuery(ver, play)}` : null,
+      ...(found.mbps !== undefined ? { mbps: found.mbps } : {}),
+      ...(found.copies.length ? { copies: copiesAt(playback, `/media/g/${share.token}/${id}/v${ver.v}`, ver, found) } : {}),
       ...(play.preparing ? { preparing: true } : {}),
       ...(play.busy ? { busy: true } : {}),
     };
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(out);
+  });
+
+  // A visitor's player says it needs a light copy of a version the link shows (as the team's does: POST
+  // /api/review/:slug/versions/:v/copies): made once, and the link's page asks again when it is there. A light copy is
+  // a derived copy like the link's preview, never the original, so every link that plays the video may ask — a watch
+  // only one too; the video and the version are the link's to show (target, version), and the page itself asks
+  // (sameSite). What it can cost is bounded by what the link shows: one encode per copy and version, ever.
+  r.post('/api/g/:token/review/:slug/copies', express.json({ limit: '4kb' }), (req, res) => {
+    sameSite(req);
+    const share = open(req);
+    const review = target(share, req.params.slug);
+    const ver = version(share, review, query(VersionQuery, req).v);
+    const { id } = body(CopyAsk, req);
+    const play = perms(share, review).download === 'original' ? playback.playable(review, ver) : playback.preview(review, ver);
+    // nothing to stand in for while the link's own copy is still on its way
+    if (play.ready) playback.copy(review, ver, id, true);
+    const found = playback.light(review, ver, play, { phone: fromPhone(req) });
+    const out: CopiesResponse = { copies: copiesAt(playback, `/media/g/${share.token}/${guestId(share, slugify(review.video))}/v${ver.v}`, ver, found) };
     res.setHeader('Cache-Control', 'no-store');
     res.json(out);
   });

@@ -158,6 +158,8 @@ export interface WipeProps {
   opacity: number;
   /** B is a still (a fix preview), not a video. */
   image?: string;
+  /** Laid over B's video, cut and blended as it is: B's frame from the original while a light copy rests on it. */
+  still?: string | null;
   /** B's name on the picture, top right, cut by the handle as B is (a review link's compare). */
   tag?: ReactNode;
 }
@@ -184,6 +186,7 @@ function Wipe({ b, aTag }: { b: WipeProps; aTag?: ReactNode }) {
       ) : (
         <video ref={b.videoRef} src={b.src || undefined} muted playsInline preload="auto" style={{ objectFit: 'contain', ...style }} />
       )}
+      {!b.image && b.still && <img className="pane-over" src={b.still} alt="" style={{ objectFit: 'contain', ...style }} data-testid="original-still" />}
       {/* each side's name stays on its side: the handle cuts it as it cuts the pictures */}
       {!overlay && aTag && (
         <div className="pane-tag-layer" style={{ clipPath: `inset(0 ${(1 - b.pos) * 100}% 0 0)` }}>
@@ -242,6 +245,32 @@ export interface Pane {
   tag?: ReactNode;
   /** Said in the picture's box while it has no video yet (the other side of a compare getting ready). */
   note?: string | null;
+  /**
+   * Laid over the video, exactly where its picture is and under everything drawn on it (marks, drawings, safe
+   * zones): this frame from the original, while a light copy rests on it (useOriginalStill.ts).
+   */
+  still?: string | null;
+  /**
+   * The video has no source for now (it is being fetched whole: usePlayback `hold`): its element stays, and the frame
+   * it showed is kept over it (`shown`) until the transport leaves that frame (`hidden`).
+   */
+  hold?: 'shown' | 'hidden' | null;
+}
+
+/** The frame a video shows, kept as a picture over it: drawn once, as the pane is told to hold, while the element
+ * still has it (its source goes right after). */
+function HeldFrame({ shown }: { shown: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const c = ref.current;
+    const v = c?.parentElement?.querySelector<HTMLVideoElement>(':scope > video');
+    if (!c || !v?.videoWidth || v.readyState < 2) return;
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext('2d')?.drawImage(v, 0, 0);
+    c.dataset.held = '1';
+  }, []);
+  return <canvas ref={ref} className="pane-over" hidden={!shown} data-testid="held-frame" />;
 }
 
 interface StageProps {
@@ -404,11 +433,13 @@ export default function Stage({
               <div className="vbox" style={at(video)}>
                 {p.image ? (
                   <img className="pane-still" src={p.image} alt="" />
-                ) : p.src ? (
-                  <video ref={p.videoRef} src={p.src} muted={p.muted} playsInline preload="auto" />
+                ) : p.src || p.hold ? (
+                  <video ref={p.videoRef} src={p.src || undefined} muted={p.muted} playsInline preload="auto" />
                 ) : p.note ? (
                   <div className="pane-note">{p.note}</div>
                 ) : null}
+                {p.hold && <HeldFrame shown={p.hold === 'shown'} />}
+                {!p.image && p.still && <img className="pane-over" src={p.still} alt="" data-testid="original-still" />}
                 {p.wipe && <Wipe b={p.wipe} aTag={p.tag} />}
                 {!p.wipe && p.tag && (
                   <div className="pane-tag-layer">

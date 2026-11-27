@@ -6,12 +6,13 @@
 // takes notes nor has any to show has no notes panel at all: the video gets the room, the foot goes under the dock.
 // A link that shows every version compares two of them (GuestCompare.tsx; B, or Compare beside the version): the one
 // on screen (A, what the notes and the verdict are about) and another as the reference, side by side or as a wipe.
+import { useQueryClient } from '@tanstack/react-query';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { drawingMarkup } from '../../../lib/drawing.ts';
 import { timecode } from '../../../lib/time.ts';
-import type { GuestFoot } from '../../../lib/types.ts';
-import { ApiError } from '../api/client.ts';
-import { useGuestWaveform } from '../api/queries.ts';
+import type { CopiesResponse, GuestFoot } from '../../../lib/types.ts';
+import { ApiError, api, enc } from '../api/client.ts';
+import { keys, useGuestWaveform } from '../api/queries.ts';
 import type { FrameRange, GuestNote, GuestReview, GuestVideo, Shape, Tool, Version } from '../api/types.ts';
 import { t } from '../i18n/index.ts';
 import { T } from '../i18n/T.tsx';
@@ -22,10 +23,13 @@ import { DrawBar } from '../player/DrawBar.tsx';
 import { type FrameStore, useFrame, useFrameValue } from '../player/frameStore.ts';
 import { groupStarts, noteAt } from '../player/noteRows.ts';
 import { useSideways } from '../player/phoneSheet.ts';
+import { QualityLabel, QualityMenu } from '../player/Quality.tsx';
+import type { CopyId } from '../player/quality.ts';
 import { SidewaysBar, scrollToNotes, TapFlash, useBarAwake, usePictureTap } from '../player/SidewaysBar.tsx';
 import Stage, { type Pane } from '../player/Stage.tsx';
 import Timeline from '../player/Timeline.tsx';
 import { RATES, usePlayback } from '../player/usePlayback.ts';
+import { useQuality, useQualityWatch } from '../player/useQuality.ts';
 import type { AbState } from '../player/useVerify.ts';
 import { inlineBody, removeRef, sendRef } from '../refs/api.ts';
 import { usePendingRefs } from '../refs/RefTools.tsx';
@@ -102,8 +106,36 @@ export function GuestPlayer({
   const other = useCompareSide(token, d, cmp);
   // `quiet`: while it plays, only what shows the frame renders per frame (the timecode, the playhead, the note at the
   // playhead: frameStore.ts), as in the team's player — the whole page did, 25 times a second (a phone's play stuttered)
-  // …and a phone plays the copy made for it once it exists (lib/types.ts GuestReview `phoneMedia`)
-  const pb = usePlayback({ ver, url: d.phoneMedia ?? d.media, startFrame: startFrame === null ? null : String(startFrame), b: other.b, quiet: true });
+  // What plays of the link's copy: itself or a light copy, by the quality choice (Auto unless the visitor picked one:
+  // player/quality.ts), kept in this browser. A phone — the server names its copy to a phone alone (`phoneMedia`) —
+  // starts on that copy, as before; B of a compare plays its own copy of the same kind.
+  const qc = useQueryClient();
+  const smallScreen = usePhone();
+  const askCopies = (v: number) => async (id: CopyId) => {
+    await api<CopiesResponse>(`/api/g/${token}/review/${enc(d.slug)}/copies?v=${v}`, { method: 'POST', body: { id } });
+    // the page asks again now (and soon again while the copy is being made: api/queries.ts, GuestCompare.tsx)
+    await qc.invalidateQueries({ queryKey: [...keys.guest(token), v === d.v ? 'review' : 'compare', d.slug] });
+  };
+  const sources = useMemo(() => ({ url: d.media, mbps: d.mbps, copies: d.copies }), [d.media, d.mbps, d.copies]);
+  const quality = useQuality({
+    a: { key: `${d.slug} v${d.v}`, sources, ask: askCopies(d.v) },
+    b: other.bv !== null && other.sources ? { key: `${d.slug} v${other.bv}`, sources: other.sources, ask: askCopies(other.bv) } : null,
+    phone: !!d.phoneMedia,
+    seconds: d.duration,
+    small: smallScreen,
+  });
+  const bUrl = quality.bUrl;
+  const bPlays = useMemo(() => (other.b ? { ...other.b, src: other.b.src ? (bUrl ?? null) : null } : null), [other.b, bUrl]);
+  const pb = usePlayback({
+    ver,
+    url: quality.url,
+    kind: quality.kind,
+    hold: quality.hold,
+    startFrame: startFrame === null ? null : String(startFrame),
+    b: bPlays,
+    quiet: true,
+  });
+  useQualityWatch(quality, pb.video);
   // the frame the page last rendered: where playback stopped or a seek landed (the frame on screen is `pb.live`)
   const { frame } = pb;
   // How far this visitor watches, for the link's owner (coarse).
@@ -117,6 +149,8 @@ export function GuestPlayer({
   const [selected, setSelected] = useState<string | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const perms = d.perms;
+  // a link that offers the original plays it; any other plays its own copy, and says "Full quality" for it
+  const originals = perms.download === 'original';
   const latest = d.v === d.latest;
   const phone = usePhone();
   const touch = useTouch();
@@ -394,7 +428,7 @@ export function GuestPlayer({
   const side = comparing && cmp.mode === 'side';
   const stackable = upright && W >= H;
   const column = side && stackable;
-  const bSize = other.b ?? { W, H };
+  const bSize = bPlays ?? { W, H };
   const tagA = comparing ? (
     <>
       <b>A</b>V{d.v}
@@ -412,6 +446,7 @@ export function GuestPlayer({
     W,
     H,
     videoRef: pb.setVideo,
+    hold: pb.held,
     marks,
     tag: tagA,
     draw:
@@ -423,7 +458,7 @@ export function GuestPlayer({
   };
   if (comparing && cmp.mode === 'wipe')
     paneA.wipe = {
-      src: other.b?.src ?? null,
+      src: bPlays?.src ?? null,
       label: '',
       videoRef: pb.setB,
       mode: 'wipe',
@@ -434,7 +469,7 @@ export function GuestPlayer({
       tag: tagB,
     };
   const panes: Pane[] = [paneA];
-  if (side) panes.push({ key: `b-${other.bv}`, src: other.b?.src, W: bSize.W, H: bSize.H, videoRef: pb.setB, muted: true, tag: tagB, note: other.note });
+  if (side) panes.push({ key: `b-${other.bv}`, src: bPlays?.src, W: bSize.W, H: bSize.H, videoRef: pb.setB, muted: true, tag: tagB, note: other.note });
   const compareBar = comparing && (
     <CompareBar
       ab={cmp}
@@ -613,6 +648,7 @@ export function GuestPlayer({
         arrange={column ? 'column' : 'row'}
         onTap={phone && !(paneA.draw && paneA.draw.tool !== 'none') ? tapPicture : undefined}
       >
+        <QualityLabel q={quality} client originals={originals} lift={phone && perms.comment && !comparing && !watching ? TOOLS_ROOM : 0} />
         {phone && flash && <TapFlash key={flash.n} playing={flash.playing} />}
         {watching && (
           <SidewaysBar
@@ -670,6 +706,7 @@ export function GuestPlayer({
             <GuestTimecode live={pb.live} fps={fps} last={N - 1} />
           </div>
           <div className="group right">
+            <QualityMenu q={quality} client originals={originals} />
             <Select
               label={t('client::Speed')}
               size="sm"

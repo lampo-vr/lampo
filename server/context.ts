@@ -15,7 +15,7 @@ import { createAdapters, createPublisher, type Publisher } from '../lib/publish/
 import { createPush, notFrom, type Push, type PushMessage, type StoredSub } from '../lib/push/index.ts';
 import { RateLimit } from '../lib/rateLimit.ts';
 import { currentWorkspace, DEFAULT_WORKSPACE } from '../lib/scope.ts';
-import { GRAB_LIMITS } from '../lib/shots.ts';
+import { GRAB_LIMITS, STILL_LIMITS } from '../lib/shots.ts';
 import { listSlugs } from '../lib/store.ts';
 import type { Capabilities, ClaudeSession, ReviewEvent } from '../lib/types.ts';
 import { createWebhooks, envHook, type Webhooks } from '../lib/webhooks.ts';
@@ -101,6 +101,8 @@ export interface ServerContext {
   uploadTickets: UploadTickets;
   /** New frames grabbed per account (lib/shots.ts GRAB_LIMITS): `GET /api/review/:slug/frame` and MCP `get_frame`. */
   frameGrabs: RateLimit;
+  /** New full-size stills grabbed per account (lib/shots.ts STILL_LIMITS): `GET /api/review/:slug/frame?size=still`. */
+  stillGrabs: RateLimit;
   /** What a private module (Lampo Cloud's billing) decides and hears; none on a self-hosted server (server/extension.ts). */
   extension: Extension;
   /** Email: a queue on disk sent in the background through SMTP, or written to <cache>/outbox/ (lib/mail/). */
@@ -275,6 +277,7 @@ export function createContext({ cfg, lan = false, dev = false, token, loadSessio
     // never meets the request-size limit of a proxy in front of the app host.
     uploadTickets: createUploadTickets({ origin: server ? cfg.media_origin : null }),
     frameGrabs: new RateLimit(GRAB_LIMITS.perAccount, GRAB_LIMITS.windowMs),
+    stillGrabs: new RateLimit(STILL_LIMITS.perAccount, STILL_LIMITS.windowMs),
     extension: NO_EXTENSION,
     mail,
     accountMail: createAccountMail(cfg, mail),

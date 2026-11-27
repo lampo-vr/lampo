@@ -117,6 +117,9 @@ test('the team’s player is sent to the media host for hours, and gets the byte
   assert.equal(part.status, 206);
   assert.equal(part.headers['content-range'], `bytes 0-99/${bytes.length}`);
   assert.deepEqual(part.body, bytes.subarray(0, 100), 'the render’s own bytes');
+  // the app's pages may read the bytes too, a range like the whole: the player fetches a light copy whole on a line
+  // slower than it plays (web/src/player/wholeVideo.ts), and that fetch follows the app's redirect to this host
+  assert.equal(part.headers['access-control-allow-origin'], `http://${APP}`);
   const tail = await raw('GET', at, { host: MEDIA, headers: { Range: `bytes=${bytes.length - 10}-` } });
   assert.deepEqual(tail.body, bytes.subarray(bytes.length - 10));
   const whole = await raw('GET', at, { host: MEDIA });

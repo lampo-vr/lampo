@@ -733,6 +733,7 @@ change; a video's stage carries `published` (`StageInfo.published`).
 |---|---|
 | `GET /api/insights?period=&tz=` | `Insights` across the library, for the Insights page (feedback notes only; below) |
 | `POST /api/review/:slug/watch` | what a signed-in person's player played: `{v, seen, plays?, secs}` → `204` |
+| `POST /api/review/:slug/versions/:v/copies` | a player needs a light copy of the version: `{id}`, `"hd"` or `"light"`. The copy is made once (a second ask starts nothing), and the review is announced when it is there. Part of watching (`view`: reviewers and API tokens too, also in an archived project or a suspended workspace). Answers `{copies}` as in `media[v].copies`, `making` on the one being made; `[]` for a version without light copies |
 | `GET /api/review/:slug/audience?v=` | `VideoAudience`: who watched the video (below) |
 | `GET /api/taste?video=\|folder=\|project=` | the taste file agents read before they render: `{scope, markdown, stats}`; without a parameter, across all videos |
 
@@ -817,7 +818,7 @@ kept in `data/<slug>/views.json` for the signed-in account. With an API token th
 | `GET /api/poster/:slug.jpg` | the poster |
 | `GET /api/sprite/:slug.jpg?h=&s=` | the newest version's hover-scrub sprite: 24 frames in a 6 × 4 grid (below) |
 | `GET /api/waveform/:slug/:v` | one peak and RMS value per frame |
-| `GET /api/review/:slug/frame?frame=&v=[&size=thumb]` | one exact frame as PNG; `size=thumb`: a JPEG at most 320 px on its long side (an Auto-check finding's picture); `503` + `Retry-After` while the workspace's places for pictures are taken, `429` + `Retry-After` past 200 frames nobody asked for before in ten minutes per account (each counted as its grab starts, requests sent together included; a grab that fails doesn't count) |
+| `GET /api/review/:slug/frame?frame=&v=[&size=thumb\|still]` | one exact frame as PNG; `size=thumb`: a JPEG at most 320 px on its long side (an Auto-check finding's picture); `size=still`: the frame at full size as a high-quality JPEG, a fraction of the PNG's bytes (what the player shows of the original while a light copy rests on a frame); `503` + `Retry-After` while the workspace's places for pictures are taken, `429` + `Retry-After` past 200 frames nobody asked for before in ten minutes per account (each counted as its grab starts, requests sent together included; a grab that fails doesn't count). Stills are counted apart, 600 new ones in ten minutes per account, so a reviewer's player and an agent's frames never use each other up |
 | `GET /data/:slug/:file` | a note's screenshots and voice notes |
 | `GET /api/analysis/:slug/:v` | loudness and freezes |
 | `GET /api/diff/:slug/:v` | what changed from the version before |
@@ -835,6 +836,14 @@ Details:
   like the scrub copy, light enough for a phone's connection): a phone's User-Agent finds its URL as `media[v].phone`
   in `GET /api/review/:slug` (a review link's page: `phoneMedia`) once it exists; asking makes it for the newest version
   (a link: the version shown) when the version is 1000 px or more on its long side; until then `?p=1` answers `404`.
+  Any device may play a light copy: `media[v].copies` lists the version's, heaviest first — `hd` (at most 1920 px on
+  the long side, `?c=hd`) and `light` (the phone's copy, `?p=1`) — each `{id, url, making?, width, height, mbps?}`,
+  `url` `null` until the copy exists. `media[v].mbps` is how heavy `url` itself plays (megabits per second: bytes × 8
+  / duration), so a player can weigh each against its connection; a store that can't say a size leaves it out. A copy
+  other than a phone's is made only when a player asks (`POST /api/review/:slug/versions/:v/copies`, below), and its
+  URL answers `404` until then. One that would be no lighter than the render it stands in for (more than 0.7 of its
+  bytes, when the render plays as it is) isn't listed, and isn't made again. Every copy keeps each frame at its own
+  time; notes' screenshots, Auto-check and the diff read the version's own bytes whatever plays.
   With Bunny (a pull zone) or S3 storage (unless `presign: false`), or a
   media host of its own (`LAMPO_MEDIA_ORIGIN`, [below](#the-media-host)), the answer is a `302` to a signed URL that
   works for 6 hours; a review link's (`/media/g/…`) works for 5 minutes, and the player asks for a fresh one when one
@@ -1292,7 +1301,8 @@ summed up from the link's records.
 | `POST /api/g/:token/visit` | `{name?, visitor?, slug?, v?}`: counts a visit (below); with a video of the link (an embed's first play), its view too |
 | `POST /api/g/:token/progress` | `{visitor, slug, v, seen, plays?, secs, name?}`: which hundredths of version `v` played, how often and for how long → `204` |
 | `GET /api/g/:token/review/:id?v=` | `GuestReviewResponse`: one video, its versions (if allowed; each with its frame size, `width` and `height`), download URLs, the visible notes with `frameHere` for the version shown |
-| `GET /api/g/:token/review/:id/compare?v=` | links that show every version: another version to play beside the one on screen (`GuestCompareResponse`: `v`, `fps`, `frames`, `width`, `height`, `media`, `preparing?`, `busy?`), without notes, decisions or downloads, and not counted as a view; `403` on a link that shows only the newest version, `400` without `v` |
+| `GET /api/g/:token/review/:id/compare?v=` | links that show every version: another version to play beside the one on screen (`GuestCompareResponse`: `v`, `fps`, `frames`, `width`, `height`, `media`, `mbps?`, `copies?`, `preparing?`, `busy?`), without notes, decisions or downloads, and not counted as a view; `403` on a link that shows only the newest version, `400` without `v` |
+| `POST /api/g/:token/review/:id/copies?v=` | a visitor's player needs a light copy of a version the link shows: `{id}`, `"hd"` or `"light"`, as the team's route. Every link that plays the video may ask, a watch-only one too; only the link's own page (same origin). A light copy is never the original, whatever the link offers. Answers `{copies}` as `GuestReviewResponse.copies` (`mbps` and `copies` there are `media[v]`'s, with URLs under `/media/g/…`) |
 | `GET /media/g/:token/:id/v:v` | playback |
 | `GET /api/g/:token/waveform/:id?v=` · `/poster/:id` · `/sprite/:id` | the waveform, the poster, the hover-scrub sprite (`202` until it is made) |
 | `GET /data/g/:token/:id/:file` | screenshots of the notes the link shows |

@@ -184,6 +184,9 @@ export const ROUTE_ACTIONS: [string, string, Rule][] = [
   ['POST', '/api/for-you/unsnooze', 'view'],
   // Watching reports what you watched (Insights, a video's viewers): anyone who may watch.
   ['POST', '/api/review/:slug/watch', 'view'],
+  // A player asks for a light copy of a version its connection doesn't carry (server/playback.ts): part of watching,
+  // like the phone copy a phone gets by opening the version — in an archived project and a suspended workspace too.
+  ['POST', '/api/review/:slug/versions/:v/copies', 'view'],
   ['*', '/api/tunnel', 'share'],
   ['*', '/api/tunnel/*', 'share'],
 

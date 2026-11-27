@@ -20,7 +20,9 @@ The rules for this area of the code (AGENTS.md lists every rules file and the pa
 - A review link points at a video or folder id (`Share.video_id` / `folder_id`), never a name.
 - Drafts and unsent recordings stay out of review.json and events; only their author reads them, never a token.
 - What a person made (avatars, refs, previews) goes through the storage adapter, never `cache/`.
-- A deleted video takes its stored copies (`dropStored`): a new kind of copy per render joins `playbackKeys`; one goes
+- A deleted video takes its stored copies (`dropStored`): a new kind of copy per render joins `PLAYBACK_DIRS`, the one
+  list `playbackKeys` and the owed-key rule (`COPY_KEY`, `stillOwed`) both read (a folder only the first knew was
+  written down to remove and then never removed: `hd/`); one goes
   only when no other video has its render (`renderKept`): the same bytes uploaded twice share a renderKey.
 - What a deletion owes the storage goes through `removeOwed` (written down first, crossed out as each key goes,
   finished by `finishRemovals`), never a bare `storage().remove` whose failure is only logged and then forgotten.

@@ -231,6 +231,23 @@ encode of it); agents only draft (`draft_post`, `lampo post draft`, never "publi
 
 ## Later
 
+- **Playback far from the server, next** (the quality choice, the light copies, the original's frame on a rested
+  copy and the whole-video load are in: CHANGELOG `[Unreleased]`):
+  - the original's frame on review links: there is no frame route for a link, and one would need the link's own rules
+    (only the versions it shows, only where it offers the original, its own limit per address) — a link's visitor
+    judges a paused frame on the copy until then;
+  - the whole-video load beyond what memory takes (256 MB, 128 MB on a phone: a longer video streams and stalls as
+    before) and in a compare (two videos would be two downloads, so a compare streams); a picture while a video that
+    loads whole from the start has none yet (the stage is dark behind the progress line);
+  - a bucket's CDN that doesn't let the app's pages read its bytes (Bunny or S3 without CORS for the app's origin):
+    the whole-video load is refused there and the player streams, silently — say in the docs how to allow it;
+  - a rung between the two for grainy pictures, whose 1080p copy is still about half the scrub copy's weight;
+  - Auto's start on a store that can't say a copy's size (it goes by stalls alone there, every time a video opens);
+  - a per-address limit on a review link's asks for a copy (bounded today only by what the link shows: one encode
+    per copy and version);
+  - Safari: the stall rule, the speed reading and the whole-video load are tested in Chrome only;
+  - the media host closer to the viewer (a CDN or an edge in front of it) — the copies make a far line usable, not
+    near.
 - **Embeds, next** (an Embed link plays one video on any site: docs/sharing.md, "Embedding a video"): a list of the
   sites a link may be framed by (its own `frame-ancestors` instead of `*`); chapters set in the app for a render that
   has no markers of its own; a folder's embed as a playlist; a poster sharper than the 640 px one for a page's large

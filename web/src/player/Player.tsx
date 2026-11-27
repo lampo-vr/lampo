@@ -11,6 +11,7 @@ import { renderKey } from '../../../lib/renderKey.ts';
 import { SETUP_AGENT_LABELS } from '../../../lib/sampleLoop.ts';
 import { approvalsOf, verdictOn } from '../../../lib/stage.ts';
 import { isAgent, isQuestion, isRequired, timecode, timeToFrame } from '../../../lib/time.ts';
+import type { CopiesResponse } from '../../../lib/types.ts';
 import { ReadOnlyScope, useAuthStatus, useCan } from '../api/auth.ts';
 import { api, enc } from '../api/client.ts';
 import { useSSE } from '../api/events.ts';
@@ -18,7 +19,19 @@ import { type NewComment, useCommentActions, useRequest } from '../api/mutations
 import { keys, useAnalysis, useAudience, useInfo, useLibrary, useReview, useTracks, useTranscript, useWaveform } from '../api/queries.ts';
 import { useRunActions, useRunDetail, useRuns } from '../api/runs.ts';
 import { spriteUrl, useSprite } from '../api/sprite.ts';
-import type { ActivityWords, DraftsSent, FrameRange, LibraryResponse, PlacedComment, QaItem, ReviewResponse, Shape, Tool, Version } from '../api/types.ts';
+import type {
+  ActivityWords,
+  DraftsSent,
+  FrameRange,
+  LibraryResponse,
+  MediaInfo,
+  PlacedComment,
+  QaItem,
+  ReviewResponse,
+  Shape,
+  Tool,
+  Version,
+} from '../api/types.ts';
 import { billingCode } from '../billing/code.ts';
 import { t } from '../i18n/index.ts';
 import { useLang } from '../i18n/T.tsx';
@@ -66,6 +79,8 @@ import { deviceById } from './phone/devices.ts';
 import type { PhoneView } from './phone/view.ts';
 import { useKeyboard, useSideways, useStillPicture } from './phoneSheet.ts';
 import { pendingPreview, previewSource, previewUrl } from './previews.ts';
+import { QualityLabel } from './Quality.tsx';
+import type { CopyId } from './quality.ts';
 import { ReviewHud } from './ReviewHud.tsx';
 import { RunStrip } from './RunStrip.tsx';
 import { RecordButton } from './record/RecordButton.tsx';
@@ -75,9 +90,11 @@ import Stage, { type Pane } from './Stage.tsx';
 import Timeline from './Timeline.tsx';
 import { Transport } from './Transport.tsx';
 import { useDiff } from './useDiff.ts';
+import { useOriginalStill } from './useOriginalStill.ts';
 import { type BSource, RATES, usePlayback } from './usePlayback.ts';
 import { usePlayerPrefs } from './usePlayerPrefs.ts';
 import { useQa } from './useQa.ts';
+import { useQuality, useQualityWatch } from './useQuality.ts';
 import { useShortcuts } from './useShortcuts.ts';
 import { useTeamWatch } from './useTeamWatch.ts';
 import { type AbState, type CompareMode, compareState, useVerify } from './useVerify.ts';
@@ -203,19 +220,50 @@ function usePostEvents(slug: string) {
   });
 }
 
-// The B side of an A/B comparison: another version of this video, or a sibling video from the same project.
-function useBSource(ab: AbState, data: ReviewResponse): BSource | null {
+// The B side of an A/B comparison: another version of this video, or a sibling video from the same project. `b.src` is
+// its original; which of its copies plays is the quality choice's (useQuality), from `media`.
+interface BSide {
+  b: BSource;
+  slug: string;
+  v: number;
+  media: MediaInfo | undefined;
+}
+function useBSource(ab: AbState, data: ReviewResponse): BSide | null {
   const other = ab?.key.startsWith('s:') ? ab.key.slice(2) : null;
   const sibling = useReview(other).data;
   if (!ab?.key) return null;
   if (ab.key.startsWith('v:')) {
     const bv = data.review.versions.find((x) => x.v === Number(ab.key.slice(2)));
-    const url = bv && data.media[bv.v]?.url;
-    return bv && url ? { src: url, W: bv.width, H: bv.height, fps: bv.fps, frames: bv.frames, label: `V${bv.v}` } : null;
+    const media = bv && data.media[bv.v];
+    return bv && media?.url
+      ? { b: { src: media.url, W: bv.width, H: bv.height, fps: bv.fps, frames: bv.frames, label: `V${bv.v}` }, slug: data.slug, v: bv.v, media }
+      : null;
   }
-  if (!sibling) return null;
+  if (!sibling || !other) return null;
   const lv = sibling.review.versions[sibling.review.versions.length - 1];
-  return { src: sibling.media[lv.v]?.url || null, W: lv.width, H: lv.height, fps: lv.fps, frames: lv.frames, label: sibling.summary.name };
+  const media = sibling.media[lv.v];
+  return {
+    b: { src: media?.url || null, W: lv.width, H: lv.height, fps: lv.fps, frames: lv.frames, label: sibling.summary.name },
+    slug: other,
+    v: lv.v,
+    media,
+  };
+}
+
+/** Asks the server to make a light copy of a version (POST …/copies) and puts its answer where the player reads it:
+ * the copy shows as on its way at once, and the review's announcement brings its URL when it is there. */
+function useCopies() {
+  const qc = useQueryClient();
+  return useCallback(
+    async (slug: string, v: number, id: CopyId) => {
+      const { copies } = await api<CopiesResponse>(`/api/review/${enc(slug)}/versions/${v}/copies`, { method: 'POST', body: { id } });
+      qc.setQueryData<ReviewResponse>(keys.review(slug), (d) => {
+        const info = d?.media[v];
+        return d && info ? { ...d, media: { ...d.media, [v]: { ...info, copies } } } : d;
+      });
+    },
+    [qc],
+  );
 }
 
 // Words and segments from the project's timeline.json / words.json, in this version's frames.
@@ -313,12 +361,36 @@ function PlayerView({
   // Verify mode on a fix preview: side by side or a wipe between the render and the preview, and the wipe's position.
   const [previewView, setPreviewView] = useState<{ mode: 'side' | 'wipe'; pos: number }>({ mode: 'side', pos: 0.5 });
   const clipRef = useRef<HTMLVideoElement | null>(null);
-  const b = useBSource(ab, data);
+  const bSide = useBSource(ab, data);
+  // What plays of the version: the original or a light copy, by the quality choice (Auto unless the person picked one:
+  // quality.ts). A phone — the server names its copy to a phone alone (MediaInfo `phone`) — starts on that copy, as
+  // before; the other side of a compare plays its own copy of the same kind.
+  const askCopies = useCopies();
+  const smallScreen = usePhone();
+  const quality = useQuality({
+    a: { key: `${slug} v${ver.v}`, sources: m, ask: (id) => askCopies(slug, ver.v, id) },
+    b: bSide ? { key: `${bSide.slug} v${bSide.v}`, sources: bSide.media, ask: (id) => askCopies(bSide.slug, bSide.v, id) } : null,
+    phone: !!m?.phone,
+    seconds: ver.duration,
+    small: smallScreen,
+  });
+  const bUrl = quality.bUrl;
+  const b = useMemo<BSource | null>(() => (bSide ? { ...bSide.b, src: bUrl ?? null } : null), [bSide, bUrl]);
   // Quiet: while playing, only what shows the frame renders per frame (frameStore.ts), not the whole player.
-  // a phone plays the copy made for it once it exists (lib/types.ts MediaInfo `phone`: the scrub copy's full-size
-  // bytes stalled a phone's play); the server names one only to a phone
-  const pb = usePlayback({ ver, url: m?.phone ?? m?.url, startFrame, b, quiet: true });
+  const pb = usePlayback({ ver, url: quality.url, kind: quality.kind, hold: quality.hold, startFrame, b, quiet: true });
+  useQualityWatch(quality, pb.video);
   const { frame, frameRef, seek } = pb;
+  // While a light copy rests on a frame — paused, the seek landed (the picture is that frame: `shown`), nothing held
+  // back — that frame from the original lies over it (useOriginalStill.ts); in a compare each side its own version's,
+  // B's on its own grid.
+  const rests = !!m?.ready && !pb.playing && !pb.revSpeed && !quality.hold && pb.shown === frame;
+  const stillA = useOriginalStill({ on: rests && !!quality.playing && quality.playing.id !== 'original', slug, v: ver.v, frame });
+  const stillB = useOriginalStill({
+    on: rests && !!bSide && !!quality.bKind && quality.bKind !== 'original',
+    slug: bSide?.slug ?? '',
+    v: bSide?.v ?? 0,
+    frame: bSide ? Math.min(timeToFrame(frame / fps, bSide.b.fps), Math.max(0, (bSide.b.frames || 1) - 1)) : 0,
+  });
   // what the person watching plays, for Insights and the viewers chip (lib/views.ts); who watched, for the chip
   useTeamWatch(slug, ver.v, pb.videoRef, pb.playing);
   const audience = useAudience(slug, ver.v).data ?? null;
@@ -1215,6 +1287,8 @@ function PlayerView({
     H,
     videoRef: pb.setVideo,
     muted: pb.muted,
+    still: stillA,
+    hold: pb.held,
     marks,
     // The compare bar names both sides (A left, B right); verify mode and the phone's stacked panes label their own.
     label: ab && b ? (verifying ? t('After · V{v}', { v: ver.v }) : phone ? `V${ver.v}` : null) : null,
@@ -1248,6 +1322,7 @@ function PlayerView({
       src: b.src,
       label: phone ? b.label : '',
       videoRef: pb.setB,
+      still: stillB,
       mode: ab.mode,
       pos: ab.pos,
       setPos: (pos) => setAb((x) => (x ? { ...x, pos } : x)),
@@ -1263,6 +1338,7 @@ function PlayerView({
       H: b.H,
       videoRef: pb.setB,
       muted: true,
+      still: stillB,
       label: verifying ? t('Before · {label}', { label: b.label }) : phone ? b.label : null,
     };
     if (verifying) {
@@ -1550,6 +1626,8 @@ function PlayerView({
           stack={stack}
           onTap={phone && !(paneA.draw && paneA.draw.tool !== 'none') ? tapPicture : undefined}
         >
+          {/* which copy plays, whenever it isn't the original: above what the stage's foot holds */}
+          <QualityLabel q={quality} still={!!stillA} lift={verify.active && !phone ? verifyRoom : drawStrip ? PHONE_TOOLS : 0} />
           {phone && flash && <TapFlash key={flash.n} playing={flash.playing} />}
           {/* writing a note, its drawing tools' strip holds the picture's foot: the bar comes back after */}
           {watching && !drawStrip && (
@@ -1644,6 +1722,7 @@ function PlayerView({
               preset={preset}
               onPreset={(id) => setPref(presetKey, id)}
               phone={phoneView}
+              quality={quality}
               onIn={markIn}
               onOut={markOut}
               zoomSlot={setZoomSlot}
@@ -1706,6 +1785,7 @@ function PlayerView({
               preset={preset}
               onPreset={(id) => setPref(presetKey, id)}
               phone={phoneView}
+              quality={quality}
               zoomSlot={setZoomSlot}
             />
           )}

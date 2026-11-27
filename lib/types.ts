@@ -3200,6 +3200,39 @@ export interface MediaInfo {
    * side, light enough for a phone's connection, frame-exact like the scrub copy. Absent until then, and for versions
    * a phone plays as they are (server/playback.ts). */
   phone?: string;
+  /** How heavy what `url` plays is, in megabits per second (its bytes × 8 / the version's duration): a player compares
+   * it with what its connection carries. Absent where the storage can't say a size without fetching it. */
+  mbps?: number;
+  /** The version's light copies, for any device (server/playback.ts LIGHT_COPIES), heaviest first: the ones that are
+   * there, are being made or can be made on request (POST /api/review/:slug/versions/:v/copies). Absent when the
+   * version has none (a small one, a partial render), and a copy that would be no lighter than what `url` plays is
+   * left out. */
+  copies?: MediaCopy[];
+}
+
+/**
+ * A light copy of a version: the same frames at the same times (a keyframe every 10 frames, no B-frames), the picture
+ * smaller or more compressed, for a connection that doesn't carry the version itself. Notes' screenshots, drawings,
+ * Auto-check and the diff never read it: they are made from the version's own bytes.
+ */
+export interface MediaCopy {
+  /** `hd`: at most 1920 px on the long side. `light`: at most 1280 (the copy `phone` names). */
+  id: 'hd' | 'light';
+  /** Where it plays from once it exists; null until then (ask for it; `making` while it is on its way). */
+  url: string | null;
+  /** Being made, or waiting for room in the server's job queue: the review is announced again when it is there. */
+  making?: boolean;
+  /** Its frame size (the version's, scaled to fit the rung, in even pixels). */
+  width: number;
+  height: number;
+  /** As `MediaInfo.mbps`, of this copy; absent until it exists and where the storage can't say. */
+  mbps?: number;
+}
+
+/** POST /api/review/:slug/versions/:v/copies and POST /api/g/:token/review/:slug/copies: the version's light copies
+ * as they stand after the ask (as in `MediaInfo.copies`; empty when it has none). */
+export interface CopiesResponse {
+  copies: MediaCopy[];
 }
 
 export interface ReviewResponse {
@@ -3385,6 +3418,10 @@ export interface GuestReviewResponse {
   media: string | null;
   /** A phone asked: what it plays instead once it exists (MediaInfo `phone`: a copy sized and weighted for a phone). */
   phoneMedia?: string;
+  /** As MediaInfo `mbps` and `copies`, of what this link plays: its light copies (never the original, whatever the
+   * link offers), asked for with POST /api/g/:token/review/:slug/copies. */
+  mbps?: number;
+  copies?: MediaCopy[];
   preparing?: boolean;
   /** The copy waits for room in a busy server's job queue: ask again less often (the server asks for it by itself). */
   busy?: boolean;
@@ -3412,6 +3449,9 @@ export interface GuestCompareResponse {
   height: number;
   /** As in GuestReviewResponse: null while its copy is being made (then `preparing`). */
   media: string | null;
+  /** As in GuestReviewResponse: this version's weight and light copies. */
+  mbps?: number;
+  copies?: MediaCopy[];
   preparing?: boolean;
   busy?: boolean;
 }

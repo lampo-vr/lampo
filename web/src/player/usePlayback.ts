@@ -31,9 +31,22 @@ interface PlaybackOptions {
   b: BSource | null;
   /** While playing, the frame goes to `live` only (its readers subscribe); `frame` changes on seeks and pauses. */
   quiet?: boolean;
+  /**
+   * Which copy of the version `url` is (quality.ts: 'original', 'hd', 'light'). Another kind is another choice of
+   * what to play — the person's, or Auto's after a stall — so it takes over at once, also mid-play: the frame stays,
+   * and what was playing (a range, a loop) plays on from it. The same kind under a new URL (the scrub copy arriving)
+   * still waits for a pause.
+   */
+  kind?: string;
+  /**
+   * The source is being fetched whole (useQuality `hold`): until it is there the element has no source and asks the
+   * line for nothing — one download, not two. The frame and whether it was playing are kept, and it carries on when
+   * `url` is back (the whole video's object URL, or the stream again if the load was stopped).
+   */
+  hold?: boolean;
 }
 
-export function usePlayback({ ver, url, startFrame, b, quiet = false }: PlaybackOptions) {
+export function usePlayback({ ver, url, startFrame, b, quiet = false, kind, hold = false }: PlaybackOptions) {
   const { fps, frames: N } = ver;
   // Callback refs: the <video> elements remount when the layout changes (phone view, A/B), and the
   // listeners below must follow the element that is actually on screen.
@@ -86,9 +99,31 @@ export function usePlayback({ ver, url, startFrame, b, quiet = false }: Playback
 
   // Another version switches at once; the smooth-scrub copy of the same version only replaces the original while
   // paused, so playback never restarts under you.
-  const shownSrc = useRef({ v: ver.v, url });
-  if (shownSrc.current.v !== ver.v || !shownSrc.current.url || (!playing && !revSpeed)) shownSrc.current = { v: ver.v, url };
+  const shownSrc = useRef({ v: ver.v, url, kind });
+  // Set while a source of another kind loads under a playing video: the element stops without a pause event (its
+  // source was taken away), so nothing here ends the range or the loop, and its loadedmetadata plays on (onMeta).
+  const carryOn = useRef(false);
+  const otherKind = shownSrc.current.v === ver.v && shownSrc.current.kind !== kind && !!url;
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
+  if (hold) {
+    // let go of the stream at once, mid-play too: what played plays on when a source is back
+    if (shownSrc.current.v === ver.v && shownSrc.current.url && playing) carryOn.current = true;
+    shownSrc.current = { v: ver.v, url: undefined, kind };
+  } else if (shownSrc.current.v !== ver.v || !shownSrc.current.url || (!playing && !revSpeed) || otherKind) {
+    if (otherKind && playing && shownSrc.current.url !== url) carryOn.current = true;
+    // another version is another video: what played on the old one doesn't start it
+    else if (shownSrc.current.v !== ver.v) carryOn.current = false;
+    shownSrc.current = { v: ver.v, url, kind };
+  }
   const src = shownSrc.current.url;
+  /** A pause, a seek or a jump while the new source loads: nothing plays on after it (no pause event will say so). */
+  const dropCarry = useCallback(() => {
+    if (!carryOn.current) return;
+    carryOn.current = false;
+    setPlaying(false);
+    setFrame(frameRef.current);
+  }, []);
 
   /** A's frame `f` on B's grid (B can be another version: its own frame rate, its own length). */
   const bFrame = useCallback((f: number) => (b ? Math.min(timeToFrame(f / fps, b.fps), (b.frames || 1e9) - 1) : f), [fps, b]);
@@ -118,6 +153,7 @@ export function usePlayback({ ver, url, startFrame, b, quiet = false }: Playback
     (to: number) => {
       const f = clamp(Math.round(to), 0, N - 1);
       segments.current = null;
+      dropCarry();
       frameRef.current = f;
       setFrame(f);
       live.set(f);
@@ -128,7 +164,7 @@ export function usePlayback({ ver, url, startFrame, b, quiet = false }: Playback
       }
       syncB(f);
     },
-    [N, fps, syncB, live],
+    [N, fps, syncB, live, dropCarry],
   );
 
   // A jump to a frame of another version (a link, a frame reference, a note's timecode): `seek` clamps by this version's
@@ -138,24 +174,34 @@ export function usePlayback({ ver, url, startFrame, b, quiet = false }: Playback
   // before: what follows it (a recording's log) must not take V2's frame for one of V1.
   const jumped = useRef<number | null>(null);
   const [jumps, setJumps] = useState(0);
-  const jumpTo = useCallback((to: number, frames: number) => {
-    const f = clamp(Math.round(to), 0, Math.max(0, frames - 1));
-    segments.current = null;
-    loopSegment.current = false;
-    setRangeLoop(null);
-    jumped.current = f;
-    frameRef.current = f;
-    setFrame(f);
-    setJumps((n) => n + 1);
-    // nothing more from the outgoing source: playing on, its frames would take frameRef back
-    videoRef.current?.pause();
-    bRef.current?.pause();
-  }, []);
+  const jumpTo = useCallback(
+    (to: number, frames: number) => {
+      const f = clamp(Math.round(to), 0, Math.max(0, frames - 1));
+      segments.current = null;
+      loopSegment.current = false;
+      setRangeLoop(null);
+      dropCarry();
+      jumped.current = f;
+      frameRef.current = f;
+      setFrame(f);
+      setJumps((n) => n + 1);
+      // nothing more from the outgoing source: playing on, its frames would take frameRef back
+      videoRef.current?.pause();
+      bRef.current?.pause();
+    },
+    [dropCarry],
+  );
 
   const play = useCallback(() => {
     stopReverse();
     const vid = videoRef.current;
     if (!vid) return;
+    // no source yet (it is being fetched whole): it plays as soon as there is one
+    if (holdRef.current) {
+      carryOn.current = true;
+      setPlaying(true);
+      return;
+    }
     const { loop: lp, inPt: a, outPt: z } = loopRef.current;
     if (lp && a != null && z != null && (frameRef.current >= z || frameRef.current < a)) seekNow(vid, (a + 0.5) / fps);
     else if (frameRef.current >= N - 1) seekNow(vid, 0.5 / fps);
@@ -173,9 +219,10 @@ export function usePlayback({ ver, url, startFrame, b, quiet = false }: Playback
     loopSegment.current = false;
     setRangeLoop(null);
     stopReverse();
+    dropCarry();
     videoRef.current?.pause();
     bRef.current?.pause();
-  }, [stopReverse]);
+  }, [stopReverse, dropCarry]);
 
   const startReverse = useCallback(
     (speed: number) => {
@@ -231,9 +278,22 @@ export function usePlayback({ ver, url, startFrame, b, quiet = false }: Playback
       vid.currentTime = (clamp(frameRef.current, 0, N - 1) + 0.5) / fps;
       vid.playbackRate = rate;
       syncBRef.current(frameRef.current);
+      // another copy took over mid-play (the quality changed, the whole video arrived): on from the same frame, B with
+      // it — not while the element is being held without a source (this runs once more for the one it is letting go)
+      if (carryOn.current && !holdRef.current) {
+        carryOn.current = false;
+        vid.play().catch(() => {});
+        const bv = bRef.current;
+        if (bv) {
+          bv.playbackRate = rate;
+          bv.play().catch(() => {});
+        }
+      }
     };
     const onPlay = () => setPlaying(true);
     const onPause = () => {
+      // the outgoing source of a change of copy: playback isn't over (a browser that says "pause" for it)
+      if (carryOn.current) return;
       setPlaying(false);
       // Quiet: where playback stopped is the player's frame again.
       setFrame(frameRef.current);
@@ -330,6 +390,22 @@ export function usePlayback({ ver, url, startFrame, b, quiet = false }: Playback
     seekVideo(vid, (f + 0.5) / fps);
     syncBRef.current(f);
   }, [jumps]);
+
+  // While held, the frame it showed is kept as a picture over it (Stage.tsx `hold`) — until the transport leaves that
+  // frame: a kept picture of another frame than the timecode's would lie.
+  const heldAt = useRef<number | null>(null);
+  if (hold && heldAt.current === null) heldAt.current = frameRef.current;
+  if (!hold) heldAt.current = null;
+  const held: 'shown' | 'hidden' | null = hold ? (live.get() === heldAt.current ? 'shown' : 'hidden') : null;
+
+  // Held: the element drops what it was loading (React took its `src` away; only load() ends the fetch) and the frame
+  // it last presented is nobody's any more (no drift to report against a picture that isn't the video's).
+  useEffect(() => {
+    if (!hold || !videoEl) return;
+    videoEl.removeAttribute('src');
+    videoEl.load();
+    setShown(null);
+  }, [hold, videoEl]);
 
   // A source that stops working part-way (a review link's signed URL ran out) is loaded again and plays on (recover.ts).
   // biome-ignore lint/correctness/useExhaustiveDependencies: one watch per element and source
@@ -446,6 +522,10 @@ export function usePlayback({ ver, url, startFrame, b, quiet = false }: Playback
     setVideo,
     setB,
     videoRef,
+    /** The A element on screen now (for what watches it: quality.ts's stalls and speed). */
+    video: videoEl,
+    /** For A's pane while the source is fetched whole: keep the element, and show or hide the frame kept over it. */
+    held,
     frame,
     frameRef,
     /** The frame on screen, also while playing (frameStore.ts). */

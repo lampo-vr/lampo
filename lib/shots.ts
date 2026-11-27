@@ -39,16 +39,26 @@ const GRAB_TIMEOUT_MS = 120_000;
  */
 const how = (queued = false) => ({ onDemand: !queued, threads: ON_DEMAND.threads, timeout: GRAB_TIMEOUT_MS });
 
-/** One exact frame as a PNG; `side`: a JPEG no larger than that on its long side instead (`out` ends in .jpg). */
+/**
+ * A full-size still's JPEG (`grabFrame`'s `still`): the encoder's finest step, and the chroma the render has — a
+ * 4:2:0 render (nearly all are) keeps its chroma samples one for one, anything else gets them all. A 1080p frame is
+ * 0.15–1 MB so (a PNG of it 1.5–4.6 MB), which a slow line brings in about a second.
+ */
+const stillArgs = (meta: Partial<FrameMeta>): string[] => ['-q:v', '2', '-pix_fmt', /^yuvj?420p/.test(meta.pix_fmt || 'yuv420p') ? 'yuvj420p' : 'yuvj444p'];
+
+/**
+ * One exact frame as a PNG; `side`: a JPEG no larger than that on its long side instead; `still`: a full-size JPEG of
+ * high quality (what a player shows of the original while a light copy rests on a frame). `out` ends in .jpg for both.
+ */
 export async function grabFrame(
   file: string,
   frame: number,
   meta: FrameMeta,
   out: string,
-  { side, queued }: { side?: number; queued?: boolean } = {},
+  { side, still, queued }: { side?: number; still?: boolean; queued?: boolean } = {},
 ): Promise<string> {
   if (meta.frames && frame >= meta.frames) throw new Error(`frame ${frame} is past the end (${meta.frames} frames, last is ${meta.frames - 1})`);
-  const tmp = `${out}.tmp${side ? '.jpg' : '.png'}`;
+  const tmp = `${out}.tmp${side || still ? '.jpg' : '.png'}`;
   // someone waits for it (a player, an agent, a note): an on-demand place, two threads, two minutes at most
   await run(
     FFMPEG,
@@ -65,7 +75,7 @@ export async function grabFrame(
       '1',
       '-vf',
       side ? `${colorFilter(meta)},scale=${side}:${side}:force_original_aspect_ratio=decrease:force_divisible_by=2` : colorFilter(meta),
-      ...(side ? ['-q:v', '4'] : []),
+      ...(side ? ['-q:v', '4'] : still ? stillArgs(meta) : []),
       '-y',
       tmp,
     ],
@@ -256,6 +266,14 @@ export function followShots(slug: string, id: string, done?: () => void): void {
  * window (A13 VERIFY-2): past it, 429 until the window moves on. The machine's owner at the machine isn't counted.
  */
 export const GRAB_LIMITS = { perAccount: 200, windowMs: 10 * 60_000 };
+
+/**
+ * New stills of the original one account's players may have made for them, per window: counted apart from the frames
+ * above, which agents (`get_frame`) and notes use. A player on a light copy asks for the frame it rests on — one
+ * a second at most while someone steps and looks — and must neither use up what an agent needs nor be stopped by it.
+ * A still made once is served from the cache to whoever asks again, uncounted.
+ */
+export const STILL_LIMITS = { perAccount: 600, windowMs: 10 * 60_000 };
 
 /** An account asked for more new frames than its limit: it may ask again in `retryAfter` seconds. */
 export class TooManyGrabsError extends Error {

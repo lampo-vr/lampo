@@ -26,5 +26,16 @@ The rules for this area of the code (AGENTS.md lists every rules file and the pa
 - One tab holds the stream for all (`api/events.ts`, the `vr-sse` lock): it hands the lock on at `freeze` and asks
   again at `resume`. A frozen holder kept every event to itself, and the tab in front went deaf.
 - An action with Undo waits behind `later()` and is sent on `beforeunload` too, not only `pagehide`.
+- What a `<video>`'s loading says while it plays (the line's speed, a stall: `player/useQuality.ts`) goes into a ref
+  and `localStorage`, never state: a `progress` comes three times a second. Only a step to another copy renders.
+- A source of another kind under a playing video goes through usePlayback's `kind`: the element stops with no pause
+  event, so the range or loop stays and `loadedmetadata` plays on (`carryOn`); a pause, seek or jump meanwhile drops it.
+- A `<video>` told to let go of its stream (usePlayback `hold`: the video is fetched whole) gets `load()` after its
+  `src` is gone: React removing the attribute ends nothing, and an element that is unmounted instead keeps fetching.
+  What it showed is kept by a canvas drawn in a layout effect of that same commit (Stage.tsx `HeldFrame`).
+- A load's progress lives in a store of its own (`wholeVideo.ts` `createProgressStore`) that only the label reads,
+  told per whole percent: the player doesn't render per chunk.
+- What Auto plays while its wanted rung is made goes through `steadyLevel`: a stand-in the line can't carry either is
+  no reason to reload the video a moment before the wanted one arrives (it lost the frame the whole-video load keeps).
 - A jump to another version goes through `pb.jumpTo(frame, target.frames)`: `seek` clamps by the version on
   screen and seeks its source (V1's 90 frames held V2's frame 250 at 89); the target's source puts the frame up.
