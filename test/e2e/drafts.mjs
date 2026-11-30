@@ -233,6 +233,10 @@ try {
       await page.click('[data-testid=composer-send]');
       await composerGone();
       await page.waitForSelector('[data-testid=unsent] [data-testid=wake-ask]', { timeout: 20000 });
+      // the stand-in agent stays at work until this check lets it go (bin/hold): its line in the notes panel is there
+      // for as long as the check looks, and leaves when the check says so — not whenever its process happens to end
+      const hold = path.join(dir, 'bin', 'hold');
+      fs.writeFileSync(hold, '');
       await page.click('[data-testid=wake-start]');
       await until(
         () => runs().length === 1,
@@ -242,6 +246,7 @@ try {
       await until(async () => (await reviewNotes()).some((c) => c.text === 'Start on this one'), 'the note sent');
       await sleep(500);
       assert(runs().length === 1, 'started once');
+      await page.waitForSelector('[data-testid=run-strip]');
       await api(`/api/review/${enc(slug)}/session`, 'PUT', {});
       // unassigned: the page hears it (the live stream) before the next note is written. Save is raised (⌘↵ saves) until
       // then, and the next check's notes are about a video without an agent.
@@ -249,6 +254,12 @@ try {
         polling: 100,
         timeout: 20000,
       });
+      // …and its work is over: the agent's line leaves the notes panel, and everything under it moves up by its height.
+      // The next check presses the composer's Save: while the line was still on its way out (it left some 0.7 s after
+      // the start, later on a busy runner), that press was aimed where Save had been and landed on a note's row, 71 px
+      // down the list — the composer stayed open and the check waited 20 s for it to go.
+      fs.rmSync(hold, { force: true });
+      await page.waitForFunction(() => !document.querySelector('[data-testid=run-strip]'), { polling: 100, timeout: 20000 });
     },
   );
 

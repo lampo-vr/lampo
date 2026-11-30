@@ -236,14 +236,19 @@ function useBSource(ab: AbState, data: ReviewResponse): BSide | null {
     const bv = data.review.versions.find((x) => x.v === Number(ab.key.slice(2)));
     const media = bv && data.media[bv.v];
     return bv && media?.url
-      ? { b: { src: media.url, W: bv.width, H: bv.height, fps: bv.fps, frames: bv.frames, label: `V${bv.v}` }, slug: data.slug, v: bv.v, media }
+      ? {
+          b: { key: `${data.slug} v${bv.v}`, src: media.url, W: bv.width, H: bv.height, fps: bv.fps, frames: bv.frames, label: `V${bv.v}` },
+          slug: data.slug,
+          v: bv.v,
+          media,
+        }
       : null;
   }
   if (!sibling || !other) return null;
   const lv = sibling.review.versions[sibling.review.versions.length - 1];
   const media = sibling.media[lv.v];
   return {
-    b: { src: media?.url || null, W: lv.width, H: lv.height, fps: lv.fps, frames: lv.frames, label: sibling.summary.name },
+    b: { key: `${other} v${lv.v}`, src: media?.url || null, W: lv.width, H: lv.height, fps: lv.fps, frames: lv.frames, label: sibling.summary.name },
     slug: other,
     v: lv.v,
     media,
@@ -1288,7 +1293,9 @@ function PlayerView({
     videoRef: pb.setVideo,
     muted: pb.muted,
     still: stillA,
-    hold: pb.held,
+    cover: pb.cover,
+    keep: quality.hold,
+    veiled: pb.veiled,
     marks,
     // The compare bar names both sides (A left, B right); verify mode and the phone's stacked panes label their own.
     label: ab && b ? (verifying ? t('After · V{v}', { v: ver.v }) : phone ? `V${ver.v}` : null) : null,
@@ -1323,6 +1330,8 @@ function PlayerView({
       label: phone ? b.label : '',
       videoRef: pb.setB,
       still: stillB,
+      cover: pb.bCover,
+      veiled: pb.bVeiled,
       mode: ab.mode,
       pos: ab.pos,
       setPos: (pos) => setAb((x) => (x ? { ...x, pos } : x)),
@@ -1339,6 +1348,8 @@ function PlayerView({
       videoRef: pb.setB,
       muted: true,
       still: stillB,
+      cover: pb.bCover,
+      veiled: pb.bVeiled,
       label: verifying ? t('Before · {label}', { label: b.label }) : phone ? b.label : null,
     };
     if (verifying) {

@@ -97,8 +97,11 @@ function lightArgs(src: string, out: string, meta: MediaMeta = {}, size: [number
   ];
 }
 
-// Keep the proxy cache bounded: oldest first until under the cap.
-const pruneProxies = (dir: string) => pruneDir(dir, 8e9, (f) => f.endsWith('.mp4'));
+/** How much each folder of playback copies on this disk may hold (tests lower it). */
+export const COPY_CACHE = { bytes: 8e9 };
+// Keep the proxy cache bounded: oldest first until under the cap — never the copy just made (`made`): one bigger than
+// the cap deleted itself, and was encoded again on every ask.
+const pruneProxies = (made: string) => pruneDir(path.dirname(made), COPY_CACHE.bytes, (f) => f.endsWith('.mp4') && f !== path.basename(made));
 
 /** Bytes the player may be served: a storage key, and the local file when there is one on this disk. */
 export interface Source {
@@ -281,7 +284,7 @@ export function createPlayback(broadcast: Broadcast): Playback {
         // the video was deleted while its copy was made (what its deletion took from storage didn't have it yet): owed
         // like the rest, so a bucket that refuses now is asked again later (store.finishRemovals)
         if (!store.renderKept(renderKey(ver))) await store.removeOwed([key]);
-        pruneProxies(path.dirname(out));
+        pruneProxies(out);
       },
       PRIORITY.scrub,
       { reserved: true },

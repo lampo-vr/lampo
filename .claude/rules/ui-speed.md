@@ -32,7 +32,18 @@ The rules for this area of the code (AGENTS.md lists every rules file and the pa
   event, so the range or loop stays and `loadedmetadata` plays on (`carryOn`); a pause, seek or jump meanwhile drops it.
 - A `<video>` told to let go of its stream (usePlayback `hold`: the video is fetched whole) gets `load()` after its
   `src` is gone: React removing the attribute ends nothing, and an element that is unmounted instead keeps fetching.
-  What it showed is kept by a canvas drawn in a layout effect of that same commit (Stage.tsx `HeldFrame`).
+  What it showed is kept as a picture over it (below).
+- A `<video>` given new bytes presents its first frame before the seek to the player's frame lands (10–30 ms on a
+  fast machine, as long as the main thread is busy on a slow one): until then nothing it presents counts (`landed` in
+  usePlayback: not `shown`, not `frameRef`), and it isn't seen — the picture that was up is kept over it (`pictureOf`,
+  taken in the render that changes the source: by a layout effect a changed `src` has already emptied the element;
+  Stage `cover`), and where none can be kept (another version, a first load) the video is `veiled`. B the same.
+  It has landed when a frame it presents is the player's frame, or two paints after the load's first `seeked` —
+  never "once no seek is in flight": seeks that follow each other (a drag, a held key) kept the picture dark for the
+  whole gesture. A frame passed over meanwhile goes into `shown` when that fallback lands (`missed`), or WebKit's
+  stale frame after a load's first seek is never healed. A second change before landing keeps the picture there is
+  (the element is empty by then), and the kept canvas itself is mounted and emptied once it has left (a 4K frame is
+  33 MB).
 - A load's progress lives in a store of its own (`wholeVideo.ts` `createProgressStore`) that only the label reads,
   told per whole percent: the player doesn't render per chunk.
 - What Auto plays while its wanted rung is made goes through `steadyLevel`: a stand-in the line can't carry either is

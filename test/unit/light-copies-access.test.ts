@@ -1,8 +1,11 @@
 // Who may ask for a light copy on a hosted server (POST /api/review/:slug/versions/:v/copies, server/permissions.ts):
 // asking is part of watching (`view`), so everyone who may open the video may — a reviewer, an API token — and nobody
 // from another workspace even learns the video is there. A suspended workspace is read-only, and watching is reading:
-// its people still get a copy their connection can play. Signed out, nothing answers.
+// its people still get a copy their connection can play. Signed out, nothing answers. And the same bytes in two
+// workspaces are one renderKey and two sets of copies: a copy made for one is never told to, served to or counted for
+// the other, which makes its own under its own storage.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -21,6 +24,8 @@ const store = await import('../../lib/store.ts');
 const { slugify } = await import('../../lib/paths.ts');
 const { queued } = await import('../../lib/jobs.ts');
 const { inWorkspace } = await import('../../lib/scope.ts');
+const { renderKey } = await import('../../lib/renderKey.ts');
+const { storage } = await import('../../lib/storage/index.ts');
 
 const PW = 'a long password';
 const ctx = createContext({ cfg: loadConfig(), token: 'unused' });
@@ -117,6 +122,44 @@ test('another workspace’s member learns nothing: the video isn’t there for t
   assert.equal(asked.text, control.text, 'answered like a video that never was');
   for (const q of ['p=1', 'c=hd']) assert.equal((await call('GET', `/media/${enc(slug)}/v1?${q}`, undefined, asOutsider)).status, 404, q);
   assert.equal((await call('POST', copiesUrl(), { id: 'light' })).status, 401, 'signed out');
+});
+
+test('the same bytes in another workspace: its copies are its own — A’s finished ones are neither told nor served to B', async () => {
+  // A's two copies are there (asked for above)
+  const mediaA = async () => (await call('GET', `/api/review/${enc(slug)}`, undefined, asOwner)).json().media[1];
+  await until(async () => ((await mediaA()).copies as Copy[]).every((c) => c.url), 'A’s copies', 90_000);
+  // the very file again, put up in B: one renderKey, another workspace
+  const file = path.join(dir, 'in/film.mp4');
+  const b = await inWorkspace(WB, () => store.ingestUpload(file, { name: 'film.mp4', folder: 'Other', by: 'Bob', keep: true }));
+  const slugB = slugify(b.review.video);
+  const verA = inWorkspace(WA, () => store.loadReview(slug))?.versions[0];
+  assert.ok(verA, 'A’s version');
+  const key = renderKey(b.version);
+  assert.equal(key, renderKey(verA), 'the same bytes: one renderKey');
+  const pageB = async () => (await call('GET', `/api/review/${enc(slugB)}`, undefined, asOutsider)).json().media[1];
+  assert.deepEqual(
+    ((await pageB()).copies as Copy[]).map((c) => [c.id, c.url, c.making ?? false]),
+    [
+      ['hd', null, false],
+      ['light', null, false],
+    ],
+    'B is told its copies can be made, not that A’s are there',
+  );
+  assert.equal((await call('GET', `/media/${enc(slugB)}/v1?h=x&c=hd`, undefined, asOutsider)).status, 404, 'A’s hd copy isn’t B’s to play');
+  assert.equal((await call('GET', `/media/${enc(slugB)}/v1?h=x&p=1`, undefined, asOutsider)).status, 404, 'nor its light copy');
+  // B asks: its own copy is made, under its own storage, beside A's of the same name
+  const asked = await call('POST', `/api/review/${enc(slugB)}/versions/1/copies`, { id: 'hd' }, asOutsider);
+  assert.equal(asked.status, 200, asked.text);
+  assert.ok((asked.json().copies as Copy[]).find((c) => c.id === 'hd')?.making, 'being made for B');
+  const hd: Copy = await until(async () => ((await pageB()).copies as Copy[]).find((c) => c.id === 'hd' && c.url), 'B’s own hd copy', 90_000);
+  const fileA = inWorkspace(WA, () => storage().localPath(`hd/${key}.mp4`));
+  const fileB = inWorkspace(WB, () => storage().localPath(`hd/${key}.mp4`));
+  assert.notEqual(fileA, fileB, 'each workspace has its own place for the copy');
+  assert.ok(fs.existsSync(fileA) && fs.existsSync(fileB), `both are there: ${fileA} ${fileB}`);
+  const played = await call('GET', hd.url as string, undefined, asOutsider);
+  assert.ok(played.status === 200 || played.status === 302, `B plays its own: ${played.status}`);
+  // and B's copy changed nothing for A
+  assert.ok(((await mediaA()).copies as Copy[]).every((c) => c.url && !c.making));
 });
 
 test('a suspended workspace is read-only, and still watches: asking for a copy is not refused', async () => {

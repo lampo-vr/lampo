@@ -76,7 +76,21 @@ The rules for this area of the code (AGENTS.md lists every rules file and the pa
   `fetch(blob:)`: the page's `connect-src` refuses that fetch, which reads as "revoked" and logs a CSP error
   (`light-copies.mjs`). A label that changes once the player rests (the original's frame after 350 ms) is read while
   the video plays, or waited for by its `data-shows`; its first words after a pause are either.
+- A check that leaves something on its way out (an agent's line once its run ends, a toast, a card after a Send) waits
+  until it is gone before it ends, and holds what ends it (`bin/hold` for the stand-in agent) so that it goes when the
+  check says: the next check's first press was aimed while the line was leaving and landed 71 px lower, once on CI in
+  some dozen runs (`drafts.mjs`, "Send and start" before "the drafts fit").
+- Whether a wrong frame was on screen is asked by drawing the picture's box at the element's own events (`seeking`
+  right after a load's metadata), never by frame callbacks alone: they report one frame per paint of the page, and a
+  new source's first frame comes and goes between two (`light-copies.mjs` `watchLoads`: frame 0 was up at `seeking`
+  and no callback reported it). What a person sees is the kept picture where one lies over the video, nothing where
+  the video is hidden, else the video.
 - A click that did nothing visible may have landed where its target was a moment before: check what came in between
   puppeteer's measuring and its press (the agent's line from the live stream moved the composer's Send 71 px), and force
   it by holding that request and comparing the target's box before and after (`drafts.mjs`). `{ hidden: true }` is not
   gone: the drafts' area closed to no height still holds the list's grid gap until it is taken off.
+- A video's events reach the page later than its picture: on a busy page a seek is done and its frame painted (and
+  reported to a frame callback) before `seeking` or `seeked` is heard, and an event the source before still owed can
+  come after a watch began. A check of what is up at each event asks for the right picture and never an empty box, not
+  for which layer shows it at which event (`light-copies.mjs`: the kept picture was gone at `loadeddata`, the copy's
+  own frame up, 1 full run in 8 at CPU 4×).

@@ -446,7 +446,9 @@ export function GuestPlayer({
     W,
     H,
     videoRef: pb.setVideo,
-    hold: pb.held,
+    cover: pb.cover,
+    veiled: pb.veiled,
+    keep: quality.hold,
     marks,
     tag: tagA,
     draw:
@@ -461,6 +463,8 @@ export function GuestPlayer({
       src: bPlays?.src ?? null,
       label: '',
       videoRef: pb.setB,
+      cover: pb.bCover,
+      veiled: pb.bVeiled,
       mode: 'wipe',
       pos: cmp.pos,
       setPos: (pos) => onCompare({ ...cmp, pos }),
@@ -469,7 +473,19 @@ export function GuestPlayer({
       tag: tagB,
     };
   const panes: Pane[] = [paneA];
-  if (side) panes.push({ key: `b-${other.bv}`, src: bPlays?.src, W: bSize.W, H: bSize.H, videoRef: pb.setB, muted: true, tag: tagB, note: other.note });
+  if (side)
+    panes.push({
+      key: `b-${other.bv}`,
+      src: bPlays?.src,
+      W: bSize.W,
+      H: bSize.H,
+      videoRef: pb.setB,
+      cover: pb.bCover,
+      veiled: pb.bVeiled,
+      muted: true,
+      tag: tagB,
+      note: other.note,
+    });
   const compareBar = comparing && (
     <CompareBar
       ab={cmp}

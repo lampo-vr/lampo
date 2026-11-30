@@ -333,7 +333,7 @@
   display: block;
 }
 /* a picture laid exactly over the video, under what is drawn on it: the original's frame while a light copy rests
-   on it, or the frame kept while the video is fetched whole (Stage.tsx `still`, `hold`) */
+   on it, or the picture kept while the video's bytes change (Stage.tsx `still`, `cover`: a box with the kept canvas) */
 .vbox .pane-over {
   position: absolute;
   inset: 0;
@@ -345,6 +345,12 @@
 }
 .vbox .pane-over[hidden] {
   display: none;
+}
+.vbox .pane-over > canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: inherit;
+  display: block;
 }
 .vbox svg.layer {
   position: absolute;

@@ -272,6 +272,11 @@ format stays backwards compatible throughout.
   you list your server's MCP connector there.
 
 ### Fixed
+- A video's first frame no longer comes up for a moment when its picture is loaded anew: switching to another
+  version, opening a video at a frame, or changing the playback quality. On a slow or busy machine that first frame
+  stood there, under a timecode that named another frame, until the player had found its place. A change of quality
+  now keeps the picture that was up until the new copy is on the same frame; another version stays dark for that
+  moment instead of showing a frame nobody asked for.
 - The setup in German: on a hosted server's five steps, "Überspringen" stands clear of the step track; the whole
   phrase ran into it on a desk.
 - Review links: tighter checks on what a link may change, video by video.

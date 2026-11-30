@@ -105,7 +105,10 @@ export function useCompareSide(token: string, d: GuestReview, cmp: CompareState 
   const fps = data?.fps ?? d.fps;
   const frames = data?.frames ?? d.frames;
   // usePlayback keys B's sync on this object: the same one while nothing about B changed
-  const b = useMemo<BSource | null>(() => (on && bv !== null ? { src, W, H, fps, frames, label: `V${bv}` } : null), [on, bv, src, W, H, fps, frames]);
+  const b = useMemo<BSource | null>(
+    () => (on && bv !== null ? { key: `${d.slug} v${bv}`, src, W, H, fps, frames, label: `V${bv}` } : null),
+    [on, bv, src, W, H, fps, frames, d.slug],
+  );
   // what B can play besides `src`: its weight and its light copies (the quality choice picks: player/useQuality.ts)
   const sources = useMemo(() => (data ? { url: data.media, mbps: data.mbps, copies: data.copies } : null), [data]);
   const note = !on

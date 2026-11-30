@@ -16,12 +16,12 @@
 // Screenshots land in LAMPO_SHOTS when it is set.
 import fs from 'node:fs';
 import path from 'node:path';
-import { age, makeShotsVideo, makeVideo, until } from '../lib/helpers.ts';
+import { age, makeShotsVideo, makeVideo, sleep, until } from '../lib/helpers.ts';
 import { settle } from './layout.mjs';
 import { jsonApi } from './lib/api.mjs';
 import { launch, requireChrome, shotsDir, signedIn } from './lib/browser.mjs';
 import { assert, check, crashed, finish, screenshotFailures } from './lib/checks.mjs';
-import { closestFrame } from './lib/frames.mjs';
+import { closestFrame, ffFrame, mae } from './lib/frames.mjs';
 import { startServer } from './lib/server.mjs';
 
 const LABEL = 'light-copies e2e';
@@ -213,6 +213,50 @@ try {
       async () => `${what}: the picture isn't ffmpeg's frame ${n} (${closestFrame(file, await grab(p, i), n, N, 2).line})`,
       10_000,
     );
+  /**
+   * From now on, what a person sees of each of the stage's videos: every frame it presents (A first), with whether its
+   * kept picture lay over it then (a new source's frames from before its seek landed are under it) and what the
+   * transport said; and, change by change, the transport's frame and whether it warned of another frame than asked for.
+   */
+  const watchSeen = (p) =>
+    p.evaluate((fps) => {
+      const log = [];
+      const marks = [];
+      window.__seen = log;
+      window.__marks = marks;
+      const tc = () => Number(document.querySelector('.transport .tc .sub b, .g-transport .tc .sub b')?.textContent);
+      [...document.querySelectorAll('.stage video')].forEach((v, i) => {
+        const cb = (_n, m) => {
+          if (window.__seen !== log) return;
+          log.push({
+            i,
+            f: Math.max(0, Math.floor(m.mediaTime * fps + 0.05)),
+            covered: !!v.parentElement.querySelector(':scope > [data-testid=held-frame]:not([hidden])'),
+            tc: tc(),
+            src: /[?&]c=hd(&|$)/.test(v.currentSrc)
+              ? 'hd'
+              : /[?&]p=1(&|$)/.test(v.currentSrc)
+                ? 'light'
+                : v.currentSrc.startsWith('blob:')
+                  ? 'whole'
+                  : 'original',
+          });
+          v.requestVideoFrameCallback(cb);
+        };
+        v.requestVideoFrameCallback(cb);
+      });
+      const look = () => {
+        if (window.__marks !== marks) return;
+        const f = tc();
+        if (marks.at(-1)?.f !== f) marks.push({ f });
+        if (document.querySelector('.tc .badge.warn') && !marks.some((x) => x.warn))
+          marks.push({ warn: document.querySelector('.tc .badge.warn').textContent });
+      };
+      look();
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    }, FPS);
+  const seen = (p) => p.evaluate(() => ({ frames: window.__seen, marks: window.__marks }));
+
   const seekTo = async (p, n, sel) => {
     // the keys are the player's, not a button's that kept the focus
     await p.evaluate(() => document.activeElement?.blur());
@@ -398,31 +442,37 @@ try {
     await owner.waitForSelector('[data-testid=range-loop]');
     await owner.click('[data-testid=range-loop]');
     await owner.waitForFunction(() => !document.querySelector('.stage video').paused, { timeout: 10_000 });
+    // watched from before the change (and once the section's own seek to its start has landed): what the picture shows
+    // across it, not only once the new copy plays
+    await owner.waitForFunction(
+      (a, z) => {
+        const v = document.querySelector('.stage video');
+        const f = Number(document.querySelector('.transport .tc .sub b').textContent);
+        return !v.paused && !v.seeking && v.readyState >= 3 && f > a && f < z;
+      },
+      { polling: 50, timeout: 20_000 },
+      section.in,
+      section.out,
+    );
+    await watchSeen(owner);
     await pick(owner, 'Light 900p');
     await playsKind(owner, 'hd');
     await owner.waitForFunction(() => /[?&]c=hd(&|$)/.test(document.querySelector('.stage video').currentSrc), { timeout: 10_000 });
-    // it plays on: frames come, all of them inside the section
-    await owner.evaluate((fps) => {
-      const v = document.querySelector('.stage video');
-      const rec = [];
-      window.__seen = rec;
-      const cb = (_n, m) => {
-        if (window.__seen !== rec) return;
-        rec.push(Math.max(0, Math.floor(m.mediaTime * fps + 0.05)));
-        v.requestVideoFrameCallback(cb);
-      };
-      v.requestVideoFrameCallback(cb);
-    }, FPS);
-    const seen = await until(
+    // it plays on: frames of the new copy come, and everything the picture showed on the way is inside the section — a
+    // new source's first frame (frame 0) comes up before the seek to the section lands, and stays under the kept picture
+    const { frames, marks } = await until(
       async () => {
-        const f = await owner.evaluate(() => window.__seen);
-        return f.length > 30 ? f : null;
+        const x = await seen(owner);
+        return x.frames.filter((y) => y.src === 'hd' && !y.covered).length > 30 ? x : null;
       },
-      'the copy to play on',
+      async () => `the copy to play on: ${JSON.stringify((await seen(owner)).frames.slice(-8))}`,
       20_000,
     );
-    const outside = seen.filter((f) => f < section.in || f > section.out + 1);
-    assert(!outside.length, `frames outside f${section.in}–f${section.out}: ${outside.join(',')}`);
+    const inside = (f) => f >= section.in && f <= section.out + 1;
+    const outside = frames.filter((x) => !x.covered && !inside(x.f));
+    assert(!outside.length, `the picture showed frames outside f${section.in}–f${section.out}: ${JSON.stringify(outside)}`);
+    const moved = marks.filter((x) => x.f !== undefined && !inside(x.f));
+    assert(!moved.length, `the transport left the section: ${JSON.stringify(marks)}`);
     assert(await owner.$eval('[data-testid=range-loop]', (e) => e.getAttribute('aria-pressed') === 'true'), 'still on repeat');
     assert(await owner.$('.playbtn.playing'), 'the transport says it plays');
     // paused, the picture is the transport's frame of the render
@@ -492,13 +542,357 @@ try {
     await pictureIs(owner, v2, at, 'A (V2) after playing across the change', 0);
     await pictureIs(owner, v1, at, 'B (V1) after playing across the change', 1);
     await owner.keyboard.press('r');
-    // and back to the originals together
+    // and back to the originals together, paused: neither side shows anything but its frame on the way
+    await watchSeen(owner);
     await pick(owner, 'Original');
     await until(async () => (await srcs(owner)).every((u) => !/[?&](p=1|c=hd)(&|$)/.test(u)), 'both sides on the original');
     await videosReady(owner, 2);
     await pictureIs(owner, v2, at, 'A (V2), original', 0);
     await pictureIs(owner, v1, at, 'B (V1), original', 1);
+    await until(async () => !(await owner.$('.stage [data-testid=held-frame]')), 'the kept pictures to go once both sides are on the frame');
+    const back = await seen(owner);
+    const off = back.frames.filter((x) => !x.covered && x.f !== at);
+    assert(!off.length, `a side showed another frame than f${at} while its copy changed: ${JSON.stringify(off)}`);
+    assert(back.marks.every((x) => x.f === undefined || x.f === at) && !back.marks.some((x) => x.warn), `the transport: ${JSON.stringify(back.marks)}`);
     await owner.keyboard.press('Escape');
+  });
+
+  await check('a change of copy: at every step of the new copy’s load the picture is the frame that was up — never its first frame', async () => {
+    const p = await fresh();
+    await openPlayer(p);
+    await seekTo(p, 90);
+    await pictureIs(p, v2, 90, 'the original');
+    // What the picture's box shows at each step of a load: its kept picture if one is up, else the video itself — unless
+    // it is kept out of sight —, drawn small and grey (nothing to see: -1). A frame callback can't tell — it reports one frame per paint of the page, and
+    // a new source's first frame comes and goes between two (it was up at `seeking` and reported by none). The player's
+    // own handler is held back a quarter second at the metadata, as a busy machine holds it.
+    const watchLoads = () =>
+      p.evaluate(() => {
+        window.__looks = [];
+        const look = (v, when) => {
+          const cover = v.parentElement.querySelector(':scope > [data-testid=held-frame]:not([hidden])');
+          const unseen = !cover && getComputedStyle(v).visibility === 'hidden';
+          const c = document.createElement('canvas');
+          c.width = 96;
+          c.height = 54;
+          const g = c.getContext('2d');
+          g.imageSmoothingQuality = 'high';
+          const kept = cover?.matches('canvas') ? cover : cover?.querySelector('canvas');
+          if (!unseen && (kept || !cover)) g.drawImage(kept ?? v, 0, 0, 96, 54);
+          if (kept) window.__kept = kept;
+          const d = g.getImageData(0, 0, 96, 54).data;
+          const px = [];
+          for (let k = 0; k < d.length; k += 4) px.push(d[k + 3] ? Math.round(0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2]) : -1);
+          window.__looks.push({
+            when,
+            covered: !!cover,
+            v1: /\/v1\?/.test(v.currentSrc),
+            tc: Number(document.querySelector('.transport .tc .sub b').textContent),
+            px,
+          });
+        };
+        const watch = (v) => {
+          if (v.__looked) return;
+          v.__looked = true;
+          for (const ev of ['emptied', 'loadedmetadata', 'loadeddata', 'seeking', 'seeked', 'canplay'])
+            v.addEventListener(
+              ev,
+              () => {
+                if (ev === 'loadedmetadata') for (const t = performance.now(); performance.now() - t < 250; );
+                look(v, ev);
+              },
+              true,
+            );
+        };
+        // another version is another element: watched from the moment it is there
+        if (!window.__loadWatch) {
+          window.__loadWatch = new MutationObserver(() => document.querySelectorAll('.stage video').forEach(watch));
+          window.__loadWatch.observe(document.body, { subtree: true, childList: true });
+        }
+        document.querySelectorAll('.stage video').forEach(watch);
+      });
+    const looks = async () =>
+      (await p.evaluate(() => window.__looks)).map((l) => ({ ...l, blank: l.px.every((x) => x === -1), px: l.px.map((x) => Math.max(0, x)) }));
+    const first = ffFrame(v2, 0);
+    await watchLoads();
+    await watchSeen(p);
+    await pick(p, 'Light 720p');
+    await p.waitForFunction(
+      () => {
+        const v = document.querySelector('.stage video');
+        return /[?&]p=1(&|$)/.test(v.currentSrc) && v.readyState >= 2 && !v.seeking && !document.querySelector('.stage [data-testid=held-frame]');
+      },
+      { polling: 100, timeout: 60_000 },
+    );
+    await pictureIs(p, v2, 90, 'the light copy');
+    // the kept picture is a full-size frame in memory: emptied once it has left the page, not left to the collector
+    await until(
+      () =>
+        p.evaluate(() => {
+          const c = window.__kept;
+          return !!c && !c.isConnected && c.width === 0 && c.height === 0;
+        }),
+      'the kept picture’s canvas to be emptied',
+    );
+    const paused = await looks();
+    assert(paused.some((l) => l.when === 'seeking') && paused.some((l) => l.when === 'seeked'), `the copy's load was watched: ${paused.map((l) => l.when)}`);
+    for (const l of paused.filter((x) => !x.blank)) {
+      const c = closestFrame(v2, l.px, 90, N, 2);
+      assert(
+        c.k === 90 && mae(first, l.px) > c.e * 2,
+        `at ${l.when} the picture was not f90 (kept picture ${l.covered ? 'up' : 'not up'}; f0 at ${mae(first, l.px).toFixed(1)}, around f90: ${c.line})`,
+      );
+    }
+    // Between the old source's end and the new one's seek having ended: never an empty box. The kept picture is up from
+    // the start, and goes only for the copy's own f90 (checked above) — which a busy page can see presented before it
+    // hears of the seek at all: the copy seeks and paints while the page's events wait (CPU 4×, 1 run in 8).
+    const during = paused.slice(
+      0,
+      paused.findIndex((l) => l.when === 'seeked'),
+    );
+    const firstBare = during.findIndex((l) => !l.covered);
+    if (firstBare >= 0)
+      console.log(`      (the copy's own frame was up before the page heard of its seek: ${JSON.stringify(during.map((l) => [l.when, l.covered, l.blank]))})`);
+    assert(
+      during.length > 0 && during[0].covered && during.every((l) => !l.blank) && (firstBare < 0 || during.slice(firstBare).every((l) => !l.covered)),
+      `the picture was kept through the load: ${JSON.stringify(during.map((l) => [l.when, l.covered, l.blank]))}`,
+    );
+    const still = await seen(p);
+    const wrong = still.frames.filter((x) => !x.covered && x.f !== 90);
+    assert(!wrong.length, `the picture showed another frame than f90: ${JSON.stringify(wrong)}`);
+    assert(
+      still.marks.every((x) => x.f === undefined || x.f === 90) && !still.marks.some((x) => x.warn),
+      `the transport stayed on f90 and warned of nothing: ${JSON.stringify(still.marks)}`,
+    );
+    // Another version is another picture: nothing of the one before is kept over it, and its own first frame isn't
+    // shown either — the video stays out of sight until it is on the frame.
+    await watchLoads();
+    await p.click('[data-testid=version-picker]');
+    await p.waitForSelector('.vpick-list');
+    await p.evaluate(() => [...document.querySelectorAll('.vpick-row')].find((e) => e.textContent.trim().startsWith('V1')).click());
+    await p.waitForFunction(
+      () => {
+        const v = document.querySelector('.stage video');
+        return /\/v1\?/.test(v?.currentSrc ?? '') && v.readyState >= 2 && !v.seeking && getComputedStyle(v).visibility !== 'hidden';
+      },
+      { polling: 100, timeout: 60_000 },
+    );
+    const onV1 = await shownFrame(p);
+    await pictureIs(p, v1, onV1, 'V1');
+    // (V2's element is let go meanwhile, and may say a thing or two on its way: only V1's own load is looked at)
+    const other = (await looks()).filter((l) => l.v1);
+    assert(
+      other.some((l) => l.when === 'seeking'),
+      `V1's load was watched: ${other.map((l) => l.when)}`,
+    );
+    for (const l of other.filter((x) => !x.blank)) {
+      const c = closestFrame(v1, l.px, onV1, N, 2);
+      assert(
+        c.k === onV1 && (onV1 === 0 || mae(ffFrame(v1, 0), l.px) > c.e * 2),
+        `at ${l.when} V1's picture was not f${onV1} (f0 at ${mae(ffFrame(v1, 0), l.px).toFixed(1)}, around f${onV1}: ${c.line})`,
+      );
+    }
+    assert(onV1 > 0, `the check needs a frame other than the first: f${onV1}`);
+    // back on V2, on its light copy, for the section
+    await p.click('[data-testid=version-picker]');
+    await p.waitForSelector('.vpick-list');
+    await p.evaluate(() => [...document.querySelectorAll('.vpick-row')].find((e) => e.textContent.trim().startsWith('V2')).click());
+    await p.waitForFunction(() => /\/v2\?/.test(document.querySelector('.stage video')?.currentSrc ?? ''), { polling: 100, timeout: 60_000 });
+    await videosReady(p);
+    // playing a section on repeat across the next change: its first frame is never up either, and it plays on inside
+    await p.waitForFunction(() => [...document.querySelectorAll('.side-scroll .note')].some((n) => n.textContent.includes('Music too loud')), {
+      timeout: 10_000,
+    });
+    await p.evaluate(() => {
+      const n = [...document.querySelectorAll('.side-scroll .note')].find((e) => e.textContent.includes('Music too loud'));
+      if (!n.classList.contains('active')) n.querySelector('.nr')?.click();
+    });
+    await p.waitForSelector('[data-testid=range-loop]');
+    await p.click('[data-testid=range-loop]');
+    // under way inside the section (its own seek to the section's start has landed) before the change is watched
+    await p.waitForFunction(
+      (a, z) => {
+        const v = document.querySelector('.stage video');
+        const f = Number(document.querySelector('.transport .tc .sub b').textContent);
+        return !v.paused && !v.seeking && v.readyState >= 3 && f > a && f < z;
+      },
+      { polling: 50, timeout: 60_000 },
+      section.in,
+      section.out,
+    );
+    await watchLoads();
+    await watchSeen(p);
+    await pick(p, 'Light 900p');
+    const played = await until(
+      async () => {
+        const x = await seen(p);
+        return x.frames.filter((y) => y.src === 'hd' && !y.covered).length > 10 ? x : null;
+      },
+      async () => `the hd copy to play on: ${JSON.stringify((await seen(p)).frames.slice(-8))}`,
+      60_000,
+    );
+    const inside = (f) => f >= section.in && f <= section.out + 1;
+    const out = played.frames.filter((x) => !x.covered && !inside(x.f));
+    assert(!out.length, `the picture showed frames outside f${section.in}–f${section.out}: ${JSON.stringify(out)}`);
+    assert(
+      played.marks.every((x) => x.f === undefined || inside(x.f)),
+      `the transport left the section: ${JSON.stringify(played.marks)}`,
+    );
+    // frame 0 is far from every frame of the section (the section's own frames lie 40 and more from it)
+    for (const l of (await looks()).filter((x) => !x.blank && x.when !== 'canplay'))
+      assert(
+        mae(first, l.px) > 25,
+        `at ${l.when}, playing, the picture was the copy's first frame (kept picture ${l.covered ? 'up' : 'not up'}; f0 at ${mae(first, l.px).toFixed(1)})`,
+      );
+    // Two changes in a row, the second before the first has landed (Auto's 1080p copy, then the 720p one a moment
+    // later): the picture kept at the first is the one that stays — the element it would be taken from anew is empty.
+    await p.keyboard.press(' ');
+    await p.waitForFunction(() => document.querySelector('.stage video').paused, { timeout: 10_000 });
+    await videosReady(p);
+    await until(async () => !(await p.$('.stage [data-testid=held-frame]')), 'the picture to be the copy’s own');
+    const twice = await shownFrame(p);
+    await pictureIs(p, v2, twice, 'the hd copy, paused');
+    await watchLoads();
+    await p.evaluate(async () => {
+      const choose = (choice) => {
+        localStorage.setItem('vr.quality', JSON.stringify({ choice }));
+        window.dispatchEvent(new CustomEvent('vr-prefs', { detail: 'vr.quality' }));
+      };
+      // the second change the moment the page has taken the first one in (the element got its new source): that
+      // source is far from landed — its metadata hasn't come
+      const v = document.querySelector('.stage video');
+      const taken = new Promise((r) => {
+        const o = new MutationObserver(() => {
+          o.disconnect();
+          r();
+        });
+        o.observe(v, { attributes: true, attributeFilter: ['src'] });
+      });
+      choose('original');
+      await taken;
+      choose('light');
+    });
+    await p.waitForFunction(
+      () => {
+        const v = document.querySelector('.stage video');
+        return /[?&]p=1(&|$)/.test(v.currentSrc) && v.readyState >= 2 && !v.seeking && !document.querySelector('.stage [data-testid=held-frame]');
+      },
+      { polling: 100, timeout: 60_000 },
+    );
+    await pictureIs(p, v2, twice, 'the light copy after two changes');
+    const both = await looks();
+    // From the first change on (an event the copy before still owed can come first: its picture is its own, uncovered)
+    // up to the last source's seek having ended: never an empty box, and the kept picture up at least until the last
+    // source has its metadata — it has presented nothing before that. After it, as above, the copy's own frame may be
+    // up before the page hears of the seek.
+    const whens = both.map((l) => l.when);
+    const from = whens.indexOf('emptied');
+    const until2 = both.slice(from, whens.lastIndexOf('seeked'));
+    const kept = both.slice(from, whens.lastIndexOf('loadedmetadata') + 1);
+    assert(
+      whens.filter((w) => w === 'emptied').length >= 2 && kept.length >= 3 && kept.every((l) => l.covered) && until2.every((l) => !l.blank),
+      `the kept picture stayed up through both changes: ${JSON.stringify(both.map((l) => [l.when, l.covered, l.blank]))}`,
+    );
+    for (const l of until2) {
+      const c = closestFrame(v2, l.px, twice, N, 2);
+      assert(c.k === twice, `at ${l.when}, between two changes, the picture was not f${twice} (${c.line})`);
+    }
+    await p.browserContext().close();
+  });
+
+  await check('a change of copy while the timeline is dragged: the picture is back when the copy is there, not when the hand stops', async () => {
+    // the copy is there before the page asks: this is about the picture, not the wait for an encode
+    await api(`/api/review/${enc(slug)}/versions/2/copies`, 'POST', { id: 'light' });
+    await until(async () => (await mediaOf(slug, 2)).copies.find((c) => c.id === 'light')?.url, 'the light copy', 60_000);
+    const p = await fresh();
+    await openPlayer(p);
+    await seekTo(p, 15);
+    await pictureIs(p, v2, 15, 'the original');
+    // A drag along the timeline on a line that brings the copy slower than the hand moves: every seek waits for bytes,
+    // the next ones queue behind it, and the frame the element shows is never the newest one asked for — it trails the
+    // hand. Sampled at every paint: is the video kept out of sight with no kept picture over it?
+    const net = await p.createCDPSession();
+    await net.send('Network.enable');
+    await net.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 250_000, uploadThroughput: 1e6 });
+    await p.evaluate(() => {
+      const v = document.querySelector('.stage video');
+      const g = { going: true, changed: false, back: null, samples: [] };
+      window.__gesture = g;
+      // the new copy's first seek has ended: from here on what it shows is a frame the player asked for
+      v.addEventListener(
+        'seeked',
+        () => {
+          if (g.changed && g.back === null) g.back = performance.now();
+        },
+        true,
+      );
+      v.addEventListener(
+        'emptied',
+        () => {
+          g.changed = true;
+        },
+        true,
+      );
+      const sample = () => {
+        if (!g.going) return;
+        const cover = v.parentElement.querySelector(':scope > [data-testid=held-frame]:not([hidden])');
+        g.samples.push({
+          t: performance.now(),
+          dark: !cover && getComputedStyle(v).visibility === 'hidden',
+          f: Number(document.querySelector('.transport .tc .sub b').textContent),
+        });
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    const tl = await p.$eval('.timeline canvas', (e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+    const xOf = (f) => tl.x + ((f + 0.5) * tl.w) / N;
+    const y = tl.y + tl.h / 2;
+    await p.mouse.move(xOf(16), y);
+    await p.mouse.down();
+    let f = 16;
+    const drag = async (to, done) => {
+      for (; f < to && !(await done()); f += 0.5) {
+        await p.mouse.move(xOf(f), y);
+        await sleep(12);
+      }
+    };
+    // a few frames along, the copy is chosen; the hand moves on
+    await drag(22, async () => false);
+    await p.evaluate(() => {
+      localStorage.setItem('vr.quality', JSON.stringify({ choice: 'light' }));
+      window.dispatchEvent(new CustomEvent('vr-prefs', { detail: 'vr.quality' }));
+    });
+    // on until the copy has been there for a good while (or the timeline ends: then the check says so)
+    await drag(112, () =>
+      p.evaluate(() => {
+        const g = window.__gesture;
+        return g.back !== null && g.samples.filter((x) => x.t > g.back + 250).length >= 20;
+      }),
+    );
+    const g = await p.evaluate(() => {
+      window.__gesture.going = false;
+      return window.__gesture;
+    });
+    await p.mouse.up();
+    await net.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    assert(g.back !== null, `the copy came while the hand moved (it reached f${Math.round(f)})`);
+    assert(/[?&]p=1(&|$)/.test((await srcs(p))[0]), `the light copy took over under the drag: ${await srcs(p)}`);
+    // two paints and a little more after the copy's first seek ended the picture is there, and stays while the hand moves
+    const late = g.samples.filter((x) => x.t > g.back + 250);
+    const dark = late.filter((x) => x.dark);
+    assert(late.length >= 20 && late.at(-1).f > late[0].f, `the hand moved on after the copy came: ${late.length} paints, f${late[0]?.f}–f${late.at(-1)?.f}`);
+    assert(
+      !dark.length,
+      `the picture stayed dark while the hand moved: ${dark.length} of ${late.length} paints, until ${Math.round((dark.at(-1)?.t ?? 0) - g.back)} ms after the copy was there (f${dark[0]?.f}–f${dark.at(-1)?.f})`,
+    );
+    // and when the hand stops, the picture is the transport's frame
+    await videosReady(p);
+    await pictureIs(p, v2, await shownFrame(p), 'where the drag stopped');
+    await p.browserContext().close();
   });
 
   let slow;
@@ -591,7 +985,8 @@ try {
     await slow.waitForFunction(() => !document.querySelector('.stage video').paused, { timeout: 10_000 });
     const playing = await label(slow);
     assert(playing?.kind === 'light' && playing.text === 'Light copy · 720p', `the label once it plays: ${JSON.stringify(playing)}`);
-    assert(!(await slow.$('[data-testid=held-frame]')), 'the kept frame went when the video came');
+    // the kept frame goes once the whole video is on the frame (not before: its own first frame is under it till then)
+    await until(async () => !(await slow.$('[data-testid=held-frame]')), 'the kept frame to go when the video is on the frame');
     const kept = await slow.evaluate(() => JSON.parse(localStorage.getItem('vr.line') || 'null'));
     assert(kept && kept.mbps > 0 && kept.mbps < weight, `the line was measured below the version's ${weight} Mbit/s: ${JSON.stringify(kept)}`);
   });
