@@ -1753,8 +1753,33 @@ try {
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       await until(async () => await shown('.dock'), 'Esc brings the timeline back');
-      assert((await page.$eval('.composer textarea', (e) => e.value)) === 'Title a touch later', 'the note is still there');
+      const written = () => page.$eval('.composer textarea', (e) => e.value).catch(() => null);
+      assert((await written()) === 'Title a touch later', 'the note is still there');
+      // the same with two versions compared: Esc closes the mode first there too
+      await page.keyboard.press('b');
+      await page.waitForFunction(() => document.querySelectorAll('.vbox video').length === 2);
+      await page.keyboard.press('f');
+      await page.waitForSelector('[data-testid=full-bar]');
       await page.keyboard.press('Escape');
+      await until(async () => await shown('.dock'), 'the timeline is back, comparing');
+      assert((await written()) === 'Title a touch later', 'the note is still there while comparing');
+      await page.keyboard.press('Escape');
+      await until(async () => (await written()) === null, 'then Esc cancels the note, as ever');
+      // the keyboard's focus in the bar holds it
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('f');
+      await page.waitForSelector('[data-testid=full-play]');
+      await page.focus('[data-testid=full-play]');
+      await sleep(3000);
+      assert((await bar()) === 'shown', 'the bar stays while a key can press what is in it');
+      // a link into this video while it is open: what it opens stands beside the picture
+      await page.evaluate(
+        (h) => {
+          location.hash = h;
+        },
+        `#/v/${enc(long.slug)}?f=12`,
+      );
+      await until(async () => await shown('.side'), 'the notes are back');
     },
   );
 

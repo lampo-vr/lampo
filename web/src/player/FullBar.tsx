@@ -6,7 +6,7 @@ import { timecode } from '../../../lib/time.ts';
 import { Scrubber } from '../embed/Scrubber.tsx';
 import { t } from '../i18n/index.ts';
 import { I } from '../ui/icons.tsx';
-import { IconButton } from '../ui/primitives.tsx';
+import { IconButton, Tip } from '../ui/primitives.tsx';
 import { type FrameStore, useFrame } from './frameStore.ts';
 import { useBarAwake } from './SidewaysBar.tsx';
 import type { useFullscreen } from './useFullscreen.ts';
@@ -40,7 +40,9 @@ export function FullBar({ pb, fps, N, sprite, aspect, onNote, fullscreen, onExit
   // a drag on the track holds the bar up, the pointer resting or not
   const [scrubbing, setScrubbing] = useState(false);
   const { shown, wake } = useBarAwake(true, true);
-  const up = shown || scrubbing;
+  // …and so does the keyboard's focus in it: an inert bar would lose it
+  const [within, setWithin] = useState(false);
+  const up = shown || scrubbing || within;
   // toasts stand above the bar (toasts.css): a note's "sent" would lie on the track
   useEffect(() => {
     const root = document.documentElement.style;
@@ -60,7 +62,15 @@ export function FullBar({ pb, fps, N, sprite, aspect, onNote, fullscreen, onExit
     };
   }, [wake]);
   return (
-    <div className="full-bar" data-bar={up ? 'shown' : 'hidden'} data-testid="full-bar" inert={!up}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: focus inside it holds it up; its controls are the controls
+    <div
+      className="full-bar"
+      data-bar={up ? 'shown' : 'hidden'}
+      data-testid="full-bar"
+      inert={!up}
+      onFocus={(e) => setWithin(e.target.matches(':focus-visible'))}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setWithin(false)}
+    >
       <Scrubber
         frames={N}
         fps={fps}
@@ -88,6 +98,11 @@ export function FullBar({ pb, fps, N, sprite, aspect, onNote, fullscreen, onExit
           data-testid="full-play"
         />
         <Clock live={pb.live} fps={fps} N={N} />
+        {pb.drift && (
+          <Tip content={t('The browser reports a different presented frame than requested')}>
+            <span className="badge warn">{t('shown f{shown}', { shown: pb.shown })}</span>
+          </Tip>
+        )}
         <IconButton
           className="btn ghost icon-only em-btn"
           label={pb.muted ? t('Unmute') : t('Mute')}
