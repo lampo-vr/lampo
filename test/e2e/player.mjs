@@ -1304,15 +1304,18 @@ try {
     assert(!bent.length, bent.join('; '));
   });
 
-  await check('the transport stays one row with a section marked and looping, at 1024, 1440 and 1920 (and in phone view)', async () => {
+  await check('the transport stays one row with a section marked and looping, from 860 to 1920 (and in phone view)', async () => {
     const oneRow = async (when) => {
       // both groups on one line (their middles level) and nothing inside either wrapped
       const row = await page.$eval('.transport', (t) => ({
         h: Math.round(t.getBoundingClientRect().height),
-        mids: [...t.querySelectorAll(':scope > .group')].map((g) => {
-          const r = g.getBoundingClientRect();
-          return Math.round(r.top + r.height / 2);
-        }),
+        // (a group that gave way to the row has no box)
+        mids: [...t.querySelectorAll(':scope > .group')]
+          .filter((g) => g.getClientRects().length)
+          .map((g) => {
+            const r = g.getBoundingClientRect();
+            return Math.round(r.top + r.height / 2);
+          }),
         groups: [...t.querySelectorAll(':scope > .group')].map((g) => Math.round(g.getBoundingClientRect().height)),
       }));
       assert(
@@ -1320,7 +1323,7 @@ try {
         `${when}: the transport is one row ${JSON.stringify(row)}`,
       );
     };
-    for (const width of [1024, 1440, 1920]) {
+    for (const width of [860, 1024, 1180, 1300, 1440, 1600, 1920]) {
       await page.setViewport({ width, height: 900 });
       await openPlayer();
       await page.evaluate(() => document.activeElement?.blur());
@@ -1687,6 +1690,99 @@ try {
     });
     await page.evaluate(() => localStorage.removeItem('vr.player'));
     assert(!out.length, out.join('\n'));
+  });
+
+  await check(
+    'theater mode (F): the picture fills the window under a bar that fades; its track goes to ffmpeg’s frame; Esc keeps a note being written',
+    async () => {
+      await page.setViewport({ width: 1440, height: 800 });
+      await openPlayer(long.slug);
+      const picture = () =>
+        page.$eval('.vbox video', (v) => {
+          const r = v.getBoundingClientRect();
+          return { w: Math.round(r.width), h: Math.round(r.height) };
+        });
+      const shown = (sel) => page.$eval(sel, (e) => e.getClientRects().length > 0).catch(() => false);
+      const bar = () => page.$eval('[data-testid=full-bar]', (e) => e.dataset.bar).catch(() => null);
+      const before = await picture();
+      await page.click('[data-testid=theater]');
+      await page.waitForSelector('[data-testid=full-bar]');
+      await until(async () => (await picture()).h === 800, 'the picture is as tall as the window');
+      assert(before.h < 600, `it was smaller before: ${JSON.stringify(before)}`);
+      for (const sel of ['.topbar', '.dock', '.side']) assert(!(await shown(sel)), `${sel} gives way to the picture`);
+      assert(!(await page.evaluate(() => !!document.fullscreenElement)), 'the browser’s tabs stay');
+      await until(async () => (await bar()) === 'hidden', 'the bar fades while nothing moves');
+      await page.mouse.move(700, 300);
+      await until(async () => (await bar()) === 'shown', 'the pointer brings it back');
+      await shot('theater');
+
+      // the track: the frame its timecode names is the frame on screen, as ffmpeg decodes it
+      const track = await page.$eval('.full-bar [role=slider]', (e) => {
+        const r = e.getBoundingClientRect();
+        return { x: r.x, y: r.y + r.height / 2, w: r.width };
+      });
+      const at = () => page.$eval('.full-bar [role=slider]', (e) => Number(e.getAttribute('aria-valuenow')));
+      await page.mouse.click(track.x + (200 / 299) * track.w, track.y);
+      await until(async () => Math.abs((await at()) - 200) <= 1, 'the playhead is where the track was pressed');
+      const f = await at();
+      let seen = '';
+      await until(
+        async () => {
+          const near = closestFrame(longV2, await shownPicture(page), f, 300);
+          seen = near.line;
+          return near.k === f;
+        },
+        () => `V2 f${f} on screen (${seen})`,
+      );
+      // playing backwards stops under a held drag
+      await page.keyboard.press('j');
+      await until(async () => (await at()) < f, 'playing backwards');
+      await page.mouse.move(track.x + 0.5 * track.w, track.y);
+      await page.mouse.down();
+      await page.mouse.move(track.x + 0.6 * track.w, track.y, { steps: 4 });
+      const held = await at();
+      await sleep(300);
+      assert((await at()) === held, `the frame under the pointer stays: ${held} → ${await at()}`);
+      await page.mouse.up();
+
+      // a note beside the picture; Esc leaves the mode, never the note
+      await page.keyboard.press('c');
+      await page.waitForSelector('.composer textarea');
+      assert(await shown('.side'), 'the notes’ panel is there to write in');
+      await page.type('.composer textarea', 'Title a touch later');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await until(async () => await shown('.dock'), 'Esc brings the timeline back');
+      assert((await page.$eval('.composer textarea', (e) => e.value)) === 'Title a touch later', 'the note is still there');
+      await page.keyboard.press('Escape');
+    },
+  );
+
+  await check('full screen (⇧F) goes back to the view it came from; leaving the player leaves it', async () => {
+    await openPlayer();
+    const full = () => page.evaluate(() => !!document.fullscreenElement);
+    const alone = () => page.$eval('main.player', (e) => e.classList.contains('full'));
+    const shiftF = async () => {
+      await page.keyboard.down('Shift');
+      await page.keyboard.press('F');
+      await page.keyboard.up('Shift');
+    };
+    await shiftF();
+    await until(async () => (await full()) && (await alone()), 'full screen, the picture alone');
+    await shiftF();
+    await until(async () => !(await full()) && !(await alone()), 'back in the usual view');
+    await page.keyboard.press('f');
+    await until(alone, 'theater mode');
+    await shiftF();
+    await until(full, 'full screen from it');
+    await shiftF();
+    await until(async () => !(await full()) && (await alone()), 'back in theater mode');
+    await shiftF();
+    await until(full, 'full screen again');
+    await page.evaluate(() => {
+      location.hash = '#/';
+    });
+    await until(async () => !(await full()), 'the library is not full screen');
   });
 
   await check('no page errors along the way', async () => {

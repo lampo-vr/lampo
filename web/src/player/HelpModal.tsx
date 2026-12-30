@@ -24,6 +24,8 @@ const KEYS = perLang((): [string, string][] => [
   ['N  ⇧N', t('walk through the open notes, one frame each · Esc leaves')],
   ['G', t('cycle safe-zone overlays')],
   ['V', t('phone view')],
+  ['F', t('theater mode: the picture fills the window (Esc leaves it)')],
+  ['⇧F', t('full screen (Esc leaves it)')],
   ['B', t('compare with another version: side by side · wipe · overlay (Esc closes)')],
   ['=  −  0', t('timeline zoom in / out / fit (or ⌘ + scroll; far in, every frame is a cell to click)')],
   ['Z  ⇧Z', t('zoom the timeline to the marked section (or around the playhead) · the whole video')],

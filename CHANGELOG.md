@@ -199,6 +199,10 @@ format stays backwards compatible throughout.
   them for a look (CONTRIBUTING.md).
 
 ### Added
+- **Theater mode.** F, or the button at the end of the transport, gives the whole window to the picture: the top bar, the
+  timeline and the notes give way, the browser's tabs stay. A slim bar with a thin timeline, play, the sound and + Note
+  comes with the pointer and fades again; a click on the picture plays or pauses, a note is written beside it, Esc
+  leaves it. ⇧F does the same on the whole screen.
 - **Playback that fits your connection.** The player has a quality choice beside the safe zones (on a phone behind
   More): *Auto*, *Original*, and a light copy of the version — up to two, named by their height ("Light 1080p",
   "Light 720p"). A light copy has every frame of the version at its own time, so stepping, timecodes, notes and
@@ -272,6 +276,8 @@ format stays backwards compatible throughout.
   you list your server's MCP connector there.
 
 ### Fixed
+- The buttons under the picture stay on one row at every window width. Below about 1040 px, between 1180 and 1280 and
+  between 1540 and 1630 they took a second row from the picture; now what has a key or a gesture gives way first.
 - A video's first frame no longer comes up for a moment when its picture is loaded anew: switching to another
   version, opening a video at a frame, or changing the playback quality. On a slow or busy machine that first frame
   stood there, under a timecode that named another frame, until the player had found its place. A change of quality

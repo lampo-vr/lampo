@@ -19,7 +19,7 @@
   container-type: inline-size;
 }
 /* Laptop widths: labels that have an icon give way before the row has to wrap. */
-@container (max-width: 1120px) {
+@container (max-width: 1270px) {
   .transport .lbl,
   .transport .lbl.tr-stack {
     display: none;
@@ -35,10 +35,33 @@
     column-gap: var(--sp-2);
   }
 }
-/* Tighter still: the frame counter beside the timecode gives way (the timecode stays; notes carry their frames). */
-@container (max-width: 760px) {
-  .transport .tc .sub {
+/* Tighter still, one step after the other, so the row never takes a second line from the picture: the frame counter
+   beside the timecode (the timecode stays; notes carry their frames) and the menus' chevrons, then the timeline's zoom
+   buttons (⌘ + scroll, a pinch and = − 0 zoom too), then the section's marks and the loop (I, O, R), then a frame back
+   and on (← →): these last two not under a finger, which has no keys. */
+@container (max-width: 960px) {
+  .transport .tc .sub,
+  .transport .tr-chev {
     display: none;
+  }
+}
+@container (max-width: 760px) {
+  .transport > .group.tr-zoom {
+    display: none;
+  }
+}
+@media (pointer: fine) {
+  @container (max-width: 620px) {
+    .transport .tr-mark,
+    .transport .tr-loop,
+    .transport .vsep {
+      display: none;
+    }
+  }
+  @container (max-width: 510px) {
+    .transport .tr-step {
+      display: none;
+    }
   }
 }
 .transport > .group {

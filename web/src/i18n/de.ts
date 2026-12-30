@@ -1045,6 +1045,12 @@ const owner: Record<Exclude<Key, ClientKey>, string> = {
   'phone scaled to {x}% to fit': 'Smartphone auf {x} % skaliert, damit es passt',
   'phone view': 'Smartphone-Ansicht',
   'Phone view': 'Smartphone-Ansicht',
+  'Exit full screen': 'Vollbild beenden',
+  'Theater mode': 'Kinomodus',
+  'Exit theater mode': 'Kinomodus beenden',
+  'theater mode: the picture fills the window (Esc leaves it)': 'Kinomodus: Das Bild füllt das Fenster (Esc beendet ihn)',
+  'Full screen': 'Vollbild',
+  'full screen (Esc leaves it)': 'Vollbild (Esc beendet es)',
   // the phone view: Full height or an app around the picture, and the apps' own words as their German versions say them
   'Full height': 'Volle Höhe',
   'Phone view: {view} · {device}': 'Smartphone-Ansicht: {view} · {device}',

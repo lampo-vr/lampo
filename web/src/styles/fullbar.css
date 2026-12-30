@@ -1,0 +1,27 @@
+/* ---------------------------------------------------------------- the bar in full screen (player/FullBar.tsx)
+   Over the picture's foot, on the stage's dark (what gives way to the picture: player.css `.player.full`). */
+.full-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 7;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-0_5);
+  padding: var(--sp-8) var(--sp-4) var(--sp-2);
+  background: linear-gradient(to top, color-mix(in srgb, var(--ink-0) 82%, transparent), color-mix(in srgb, var(--ink-0) 40%, transparent) 55%, transparent);
+  color: var(--fg);
+  transition: opacity var(--dur-slow) var(--ease-out);
+  /* the shade above the controls lets the pointer through: a note is drawn there too */
+  pointer-events: none;
+}
+.full-bar[data-bar='shown'] > * {
+  pointer-events: auto;
+}
+.full-bar[data-bar='hidden'] {
+  opacity: 0;
+}
+.full-tc {
+  padding: 0 var(--sp-1);
+}

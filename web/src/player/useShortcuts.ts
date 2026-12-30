@@ -20,6 +20,8 @@ export interface ShortcutHandlers {
   compose: () => void;
   verify: () => void;
   togglePhone: () => void;
+  theater: () => void;
+  fullscreen: () => void;
   change: (dir: 1 | -1) => void;
   talk: () => void;
   /** ⇧R: start recording feedback, or finish it. */
@@ -104,6 +106,8 @@ export function useShortcuts(handlers: ShortcutHandlers) {
           return h.compose();
         case 'v':
           return e.shiftKey ? h.verify() : h.togglePhone();
+        case 'f':
+          return e.shiftKey ? h.fullscreen() : h.theater();
         case 'd':
           return h.change(e.shiftKey ? -1 : 1);
         case 't':
