@@ -90,6 +90,7 @@ import Stage, { type Pane } from './Stage.tsx';
 import Timeline from './Timeline.tsx';
 import { Transport } from './Transport.tsx';
 import { useDiff } from './useDiff.ts';
+import { useFullscreen } from './useFullscreen.ts';
 import { useOriginalStill } from './useOriginalStill.ts';
 import { type BSource, RATES, usePlayback } from './usePlayback.ts';
 import { usePlayerPrefs } from './usePlayerPrefs.ts';
@@ -113,8 +114,12 @@ const DAY_MS = 24 * 3600_000;
 /** A phone's drawing tools have a strip of their own under the picture (mobile.css: --h-touch + --sp-1, and so in
  * --stage-min while a note is written), as on a review link. */
 const PHONE_TOOLS = 48;
+/** Full screen's bar (fullbar.css), kept clear of the picture while a note is written: it may be drawn on to its edge. */
+const FULL_BAR = 64;
 /** "Not sent yet" in the notes panel: loaded once there is something to show in it. */
 const unsentUi = loader(() => import('./drafts/Unsent.tsx'));
+/** The bar of theater mode and full screen: loaded when the player first needs it. */
+const fullBarCode = loader(() => import('./FullBar.tsx'));
 /** Publishing a final version (publish/Publishing.tsx): loaded when "Publish…" is chosen or the address asks for it. */
 const publishUi = loader(() => import('../publish/Publishing.tsx'));
 
@@ -454,6 +459,18 @@ function PlayerView({
   // the picture fills the screen and its bar comes with the tap, fading while it plays (SidewaysBar.tsx).
   const watching = phone && sideways;
   const bar = useBarAwake(watching, pb.playing || !!pb.revSpeed);
+  // A desk's theater mode (F): the picture alone in the window, under a bar that fades (FullBar.tsx). Full screen (⇧F)
+  // is the same on the whole screen, and goes back to the view it came from.
+  const full = useFullscreen();
+  const [theater, setTheater] = useState(false);
+  const alone = (theater || full.on) && !phone;
+  const toggleTheater = () => {
+    if (full.on) full.toggle();
+    setTheater(!alone);
+  };
+  const FullUI = useLoaded(fullBarCode, alone);
+  // the usual controls go once the bar that stands in for them is here
+  const cinema = alone && !!FullUI;
   const [flash, setFlash] = useState<{ n: number; playing: boolean } | null>(null);
   const tapPicture = usePictureTap(() => {
     const play = !(pb.playing || pb.revSpeed);
@@ -1049,6 +1066,8 @@ function PlayerView({
     const was = linked.current;
     if (was.focus === focus && was.startFrame === startFrame && was.startV === startV && was.verifyAt === verifyAt && was.atAgent === atAgent) return;
     linked.current = { focus, startFrame, startV, verifyAt, atAgent };
+    // what it opens stands beside the picture
+    setTheater(false);
     if (atAgent && !was.atAgent) {
       setView('agent');
       if (phone) setSheet((x) => (x === 'peek' ? 'half' : x));
@@ -1198,6 +1217,7 @@ function PlayerView({
     return true;
   };
   const showUnsent = () => {
+    setTheater(false);
     setView('notes');
     if (phone) setSheet((x) => (x === 'peek' ? 'half' : x));
     requestAnimationFrame(() => document.querySelector('[data-testid=unsent]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
@@ -1222,6 +1242,8 @@ function PlayerView({
     escape: (typing, t) => {
       if (lightbox) return setLightbox(null);
       if (verify.active && !typing) return verify.exit();
+      // before the note below: leaving the mode must not cancel what is written
+      if (theater && !typing && (composer || (!walk && !ab))) return setTheater(false);
       if (composer && !typing) {
         setComposer(null);
         return dropNoteRange();
@@ -1254,6 +1276,8 @@ function PlayerView({
     compose: () => !recorder.active && openComposer(),
     verify: frozen ? () => {} : verify.start,
     togglePhone: () => setPref('phone', !prefs.phone),
+    theater: () => !phone && toggleTheater(),
+    fullscreen: () => !phone && full.can && full.toggle(),
     change: jumpChange,
     talk: () => !frozen && !recorder.active && walkie.start(),
     record: () => (!frozen && speech && m?.ready && !composer ? recorder.toggle() : undefined),
@@ -1590,7 +1614,11 @@ function PlayerView({
     <ReadOnlyScope value={frozen}>
       <main
         ref={mainRef}
-        className={phone ? `player phone-player ps-${sheet}${composer ? ' composing' : ''}${keyboard ? ' kb' : ''}` : 'player'}
+        className={
+          phone
+            ? `player phone-player ps-${sheet}${composer ? ' composing' : ''}${keyboard ? ' kb' : ''}`
+            : `player${cinema ? ` full${composer || unsent.asking ? ' writing' : ''}` : ''}`
+        }
         style={{ '--ar': H / W } as CSSProperties}
       >
         <PlayerTopbar
@@ -1631,15 +1659,29 @@ function PlayerView({
           phone={device}
           app={phoneView.app?.app ?? null}
           message={message}
-          reserveBottom={verify.active && !phone ? verifyRoom : drawStrip ? PHONE_TOOLS : 0}
+          reserveBottom={verify.active && !phone ? verifyRoom : drawStrip ? PHONE_TOOLS : cinema && composer ? FULL_BAR : 0}
           reserveTop={ab && !verifying && !phone ? 52 : 0}
-          pad={phone ? (watching ? 0 : 10) : undefined}
+          pad={phone ? (watching ? 0 : 10) : cinema ? 0 : undefined}
           stack={stack}
-          onTap={phone && !(paneA.draw && paneA.draw.tool !== 'none') ? tapPicture : undefined}
+          onTap={(phone || cinema) && !(paneA.draw && paneA.draw.tool !== 'none') ? tapPicture : undefined}
         >
           {/* which copy plays, whenever it isn't the original: above what the stage's foot holds */}
-          <QualityLabel q={quality} still={!!stillA} lift={verify.active && !phone ? verifyRoom : drawStrip ? PHONE_TOOLS : 0} />
-          {phone && flash && <TapFlash key={flash.n} playing={flash.playing} />}
+          <QualityLabel q={quality} still={!!stillA} lift={verify.active && !phone ? verifyRoom : drawStrip ? PHONE_TOOLS : cinema ? FULL_BAR : 0} />
+          {(phone || cinema) && flash && <TapFlash key={flash.n} playing={flash.playing} />}
+          {/* check mode and the walk through the notes have their own controls at the picture's foot */}
+          {cinema && FullUI && !verify.active && !walk && (
+            <FullUI.FullBar
+              key={ver.v}
+              pb={pb}
+              fps={fps}
+              N={N}
+              sprite={sprite}
+              aspect={W / H}
+              onNote={!composer && m?.ready && !recorder.active && !frozen ? openComposer : undefined}
+              fullscreen={full}
+              onExit={toggleTheater}
+            />
+          )}
           {/* writing a note, its drawing tools' strip holds the picture's foot: the bar comes back after */}
           {watching && !drawStrip && (
             <SidewaysBar
@@ -1734,6 +1776,7 @@ function PlayerView({
               onPreset={(id) => setPref(presetKey, id)}
               phone={phoneView}
               quality={quality}
+              onTheater={toggleTheater}
               onIn={markIn}
               onOut={markOut}
               zoomSlot={setZoomSlot}

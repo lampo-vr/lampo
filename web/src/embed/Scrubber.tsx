@@ -21,11 +21,11 @@ export const chapterAt = (chapters: Chapter[], frame: number): Chapter | null =>
 };
 
 /** The render's hover frames once they exist (the server makes them on first request: 202 until then), else null. */
-function useSprite(url: string, wanted: boolean): string | null {
+function useSprite(url: string | null, wanted: boolean): string | null {
   const [ready, setReady] = useState<string | null>(null);
   const asked = useRef(false);
   useEffect(() => {
-    if (!wanted || asked.current) return;
+    if (!wanted || !url || asked.current) return;
     asked.current = true;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,7 +56,8 @@ interface Props {
   fps: number;
   live: FrameStore;
   chapters: Chapter[];
-  sprite: string;
+  /** Null: this version has no hover frames. */
+  sprite: string | null;
   /** The video's width / height. */
   aspect: number;
   video: HTMLVideoElement | null;

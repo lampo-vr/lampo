@@ -237,6 +237,7 @@ to check a running instance.
 | <kbd>D</kbd> · <kbd>⇧D</kbd> | next / previous change since the previous version |
 | <kbd>⇧V</kbd> | check mode: every fix, before and after |
 | <kbd>[</kbd> <kbd>]</kbd> · <kbd>N</kbd> <kbd>⇧N</kbd> | previous / next note · review mode (step through the open notes) |
+| <kbd>F</kbd> · <kbd>⇧</kbd><kbd>F</kbd> | theater mode (the picture fills the window; <kbd>Esc</kbd> leaves it) · full screen |
 | <kbd>G</kbd> · <kbd>V</kbd> · <kbd>B</kbd> | safe zones · phone view · compare (side by side, wipe, overlay; <kbd>Esc</kbd> closes) |
 | <kbd>=</kbd> <kbd>−</kbd> <kbd>0</kbd> · <kbd>Z</kbd> <kbd>⇧Z</kbd> | timeline zoom (or ⌘ + scroll; far in, every frame is a cell) · to the section or around the playhead · the whole video |
 | <kbd>⌘K</kbd> (<kbd>Ctrl K</kbd>) · <kbd>⌘,</kbd> | find a video, folder or note anywhere, or run an action · Settings |
