@@ -1,4 +1,4 @@
-// The phone view as one choice: Off, Full height, or an app whose interface it draws around the picture (its own pref,
+// The phone view as one choice: Off, Whole picture, or an app whose interface it draws around the picture (its own pref,
 // vr.player `phoneApp`: playerPrefs.ts), on the phone picked last. It draws no zones: those are the safe zones' menu's,
 // which draws them over the picture with the phone view on or off. The desktop transport shows it as one menu, a real
 // phone in its tools' More.
@@ -10,7 +10,7 @@ export interface PhoneView {
   device: Device | null;
   /** The phone picked last: what V brings back. */
   model: Device;
-  /** The app the picture is shown in, as its preset (`app`, `name`); null = Full height. */
+  /** The app the picture is shown in, as its preset (`app`, `name`); null = Whole picture. */
   app: Preset | null;
   /** The apps this video can be shown in (vertical and square videos). */
   apps: Preset[];

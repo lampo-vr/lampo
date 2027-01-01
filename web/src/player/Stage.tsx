@@ -17,7 +17,7 @@ import type { Shape, Tool } from '../api/types.ts';
 import { t } from '../i18n/index.ts';
 import { loader, useLoaded } from '../lib/lazy.ts';
 import Overlay from './overlays.tsx';
-import { type AppId, bodyOf, cover, type Device, videoArea } from './phone/devices.ts';
+import { type AppId, bodyOf, type Device, frameIn, videoArea } from './phone/devices.ts';
 import { type Preset, presetCanvas } from './zones.ts';
 
 export { DEVICES, type Device } from './phone/devices.ts';
@@ -302,7 +302,7 @@ interface StageProps {
   preset: Preset | null;
   /** The phone view: the phone the video is shown on, at its real size. */
   phone: Device | null;
-  /** The app whose interface the phone view draws around a vertical or square picture; null = Full height. */
+  /** The app whose interface the phone view draws around a vertical or square picture; null = the whole picture, no app. */
   app?: AppId | null;
   message?: string | null;
   // px kept free at the bottom (e.g. for the verify panel) so it never covers the picture.
@@ -411,9 +411,9 @@ export default function Stage({
             const area = landscape ? { x: 0, y: 0, w: body.screen.w, h: body.screen.h, r: 0 } : videoArea(app, phone);
             if (landscape) box = place(area.w, area.h, p.W, p.H, canvasSize);
             else {
-              // Portrait: the 9:16 frame fills the picture's area (Full height: the whole screen; an app: above its tab bar,
-              // or Stories' card) and is cropped where the area is taller, as the apps do; a 4:5 or 1:1 video sits in it.
-              const c = cover(9 / 16, area.w, area.h);
+              // Portrait: the 9:16 frame where the app puts it (the sides cropped, or black above and below), or whole on
+              // the phone without an app; a 4:5 or 1:1 video sits in it.
+              const c = frameIn(app, area);
               const v = fit(p.W / p.H, c.w, c.h);
               box = { canvas: c, video: { x: (c.w - v.w) / 2, y: (c.h - v.h) / 2, w: v.w, h: v.h } };
             }

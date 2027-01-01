@@ -1,10 +1,10 @@
 // The phone view's geometry and the safe-zone presets agree: on every phone, each app's interface as the phone view
 // draws it (web/src/player/phone/layout.ts) lies inside the zones its preset marks (web/src/player/zones.ts), once both
-// are in the same 1080 × 1920 frame — the frame the app fills above its tab bar (cropped at the sides) or on Stories'
-// card. A preset that leaves a button or a caption line outside every zone fails here with the app, phone and point.
+// are in the same 1080 × 1920 frame — the frame where the app puts it. That place is held to what was measured on
+// iPhones. A preset that leaves a button or a caption line outside every zone fails here with the app, phone and point.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type AppId, bodyOf, cover, DEVICES, type Device, tabBarOf, videoArea } from '../../web/src/player/phone/devices.ts';
+import { type AppId, bodyOf, DEVICES, type Device, frameIn, tabBarOf, videoArea } from '../../web/src/player/phone/devices.ts';
 import { appLayout } from '../../web/src/player/phone/layout.ts';
 import { PRESETS, presetsFor, ZONES } from '../../web/src/player/zones.ts';
 
@@ -19,12 +19,23 @@ const APPS = PRESETS().filter((p) => p.app);
 /** The 19.5:9 phones the presets are for; the SE (16:9) crops the frame's top and bottom instead (checked below). */
 const TALL = DEVICES.filter((d) => d.kind !== 'home');
 
-/** Screen points → the preset's 1080 × 1920 frame, as Stage.tsx lays the frame over the app's area. */
-function frameOf(app: AppId, d: Device) {
+/** The frame on the screen, in points. */
+function frameOn(app: AppId | null, d: Device): Box {
   const area = videoArea(app, d);
-  const c = cover(9 / 16, area.w, area.h);
-  const k = 1080 / c.w;
-  return (b: Box): Box => ({ x: (b.x - area.x - c.x) * k, y: (b.y - area.y - c.y) * k, w: b.w * k, h: b.h * k });
+  const f = frameIn(app, area);
+  return { ...f, x: f.x + area.x, y: f.y + area.y };
+}
+/** Screen points → the preset's 1080 × 1920 frame. */
+function toFrame(app: AppId, d: Device) {
+  const f = frameOn(app, d);
+  const k = 1080 / f.w;
+  return (b: Box): Box => ({ x: (b.x - f.x) * k, y: (b.y - f.y) * k, w: b.w * k, h: b.h * k });
+}
+/** What of `b` lies on the picture, or null (TikTok's rail and caption reach into the black under it). */
+function onPicture(b: Box): Box | null {
+  const y = Math.max(0, b.y);
+  const h = Math.min(1920, b.y + b.h) - y;
+  return h > 0 ? { ...b, y, h } : null;
 }
 
 /** Points of `b` (every 4 px of the frame, edges included) that no zone covers. */
@@ -69,17 +80,43 @@ test('the phones: bodies around their screens, turned for a landscape video, the
       up.screen.x > 0 && up.screen.y > 0 && up.screen.x + up.screen.w < up.w && up.screen.y + up.screen.h < up.h,
       `${d.id}: the screen sits inside the body`,
     );
-    // Full height: the whole screen, top to bottom
+    // no app: the whole screen is the picture's; Reels, TikTok and Shorts: above the tab bar
     assert.deepEqual(videoArea(null, d), { x: 0, y: 0, w: d.w, h: d.h, r: 0 }, d.id);
-    // Reels, TikTok and Shorts: above the tab bar (49 pt on iOS, 56 dp on Android, then the home indicator's room)
-    for (const app of ['reels', 'tiktok', 'shorts'] as const) assert.equal(videoArea(app, d).h, d.h - tabBarOf(d), `${d.id} ${app}`);
+    for (const app of ['reels', 'tiktok', 'shorts'] as const) assert.equal(videoArea(app, d).h, d.h - tabBarOf(d, app), `${d.id} ${app}`);
     // Stories: a 9:16 card under the status bar with the reply field below it, or the whole screen on the SE
     const card = videoArea('stories', d);
     assert.ok(Math.abs(card.w / card.h - 9 / 16) < 0.01, `${d.id}: the card is 9:16`);
     if (d.kind === 'home') assert.equal(card.y, 0);
     else assert.equal(card.y, d.safeTop);
   }
-  assert.equal(tabBarOf(DEVICES[0]), 83, 'iPhone 15/16: a 49 pt tab bar over the 34 pt home indicator');
+});
+
+// A 9:16 video as the apps show it. iPhone 15/16: screenshots of 31 December 2026 (kadenzo.app/tools/safe-zone-checker);
+// iPhone 13 Pro: a Reel with a ruler on it, 22 September 2026 (github.com/AnotherPerspective/SafeZones).
+// iPhone 16 Pro Max: a screen recording laid over the film itself, 1 January 2027; a Reel opened from its post, which shows
+// all of it until then.
+test('where each app puts the picture, and what it cuts off the sides, as measured on iPhones', () => {
+  const iphone15 = DEVICES[0];
+  const iphone13 = { ...iphone15, w: 390, h: 844, safeTop: 47 };
+  const measured: [AppId, Device, top: number, bottom: number, cut: number][] = [
+    ['reels', iphone15, 0, 767, 48],
+    ['reels', iphone13, 0, 761, 48],
+    ['reels', DEVICES[2], 0, 873, 56],
+    ['tiktok', iphone15, 35, 734, 0],
+    ['shorts', iphone15, 0, 752, 38],
+    ['stories', iphone15, 59, 758, 0],
+  ];
+  for (const [app, d, top, bottom, cut] of measured) {
+    const f = frameOn(app, d);
+    const said = `${app} on ${d.w} × ${d.h}: ${JSON.stringify(f)}`;
+    assert.ok(Math.abs(f.y - top) <= 2 && Math.abs(f.y + f.h - bottom) <= 2, said);
+    assert.ok(Math.abs((-f.x / f.w) * 1080 - cut) <= 1.5, said);
+  }
+  // without an app nothing is cut off: the whole picture on every tall phone
+  for (const d of TALL) {
+    const f = frameOn(null, d);
+    assert.ok(f.x === 0 && f.w === d.w && f.y >= 0 && f.y + f.h <= d.h, `${d.id}: ${JSON.stringify(f)}`);
+  }
 });
 
 test('on the 19.5:9 phones, every app’s rail, caption and top bar lie inside its preset’s zones', () => {
@@ -89,7 +126,7 @@ test('on the 19.5:9 phones, every app’s rail, caption and top bar lie inside i
     const zones = ZONES()[preset.id];
     for (const d of TALL) {
       const L = appLayout(app, d);
-      const toFrame = frameOf(app, d);
+      const map = toFrame(app, d);
       // the top bar from the picture's top: where that is the screen's, the status bar over it covers the picture too
       const parts: [string, Box | null][] = [
         ['top', { ...L.top, y: L.area.y, h: L.top.y + L.top.h - L.area.y }],
@@ -99,8 +136,9 @@ test('on the 19.5:9 phones, every app’s rail, caption and top bar lie inside i
         ['reply', L.reply && L.reply.y < L.area.y + L.area.h ? L.reply : null],
       ];
       for (const [part, b] of parts) {
-        if (!b) continue;
-        const miss = uncovered(toFrame(b), zones);
+        const seen = b && onPicture(map(b));
+        if (!seen) continue;
+        const miss = uncovered(seen, zones);
         if (miss.length)
           misses.push(`${preset.id} on ${d.id}: the ${part} reaches ${miss.length} points outside every zone, e.g. ${miss[0].map(Math.round).join(', ')}`);
       }

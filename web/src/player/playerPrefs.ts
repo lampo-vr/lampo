@@ -16,7 +16,7 @@ const isApp = (id: unknown) => !!presetById(id).app;
  * What to write to prefs kept before the split (undefined drops a key), or null once they have a `phoneApp`.
  * - The phone view on with an app: the phone keeps that app; the zones stay on it only if they were shown over it
  *   (`zones`), else that orientation's zones go off — the app without the stripes, as before.
- * - The phone view off, or on at full height: nothing the person sees changes (the phone shows the full height).
+ * - The phone view off, or on without an app: nothing the person sees changes (the phone shows the whole picture).
  * A vertical video's choice decides the phone's app; a square one's only where no vertical one was ever made.
  */
 export function upgradePlayerPrefs(p: Prefs): Prefs | null {

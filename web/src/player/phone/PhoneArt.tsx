@@ -324,39 +324,18 @@ function Reels({ L }: { L: AppLayout }) {
       <Rail
         L={L}
         render={(s, rail) => {
-          if (s.id === 'like')
-            return (
-              <RailItem key={s.id} slot={s} rail={rail} label="12.4K">
-                <Glyph name="heart" size={28} />
-              </RailItem>
-            );
-          if (s.id === 'comment')
-            return (
-              <RailItem key={s.id} slot={s} rail={rail} label="318">
-                <Glyph name="bubble" size={28} />
-              </RailItem>
-            );
-          if (s.id === 'repost')
-            return (
-              <RailItem key={s.id} slot={s} rail={rail} label="96">
-                <Glyph name="repost" size={28} />
-              </RailItem>
-            );
-          if (s.id === 'send')
-            return (
-              <RailItem key={s.id} slot={s} rail={rail} label="2,104">
-                <Glyph name="plane" size={27} />
-              </RailItem>
-            );
-          if (s.id === 'more')
-            return (
-              <RailItem key={s.id} slot={s} rail={rail}>
-                <Glyph name="dots" size={22} />
-              </RailItem>
-            );
+          const items: Record<string, [GlyphName, string?]> = {
+            like: ['heart', '12.4K'],
+            comment: ['bubble', '318'],
+            repost: ['repost', '96'],
+            send: ['plane', '2,104'],
+            save: ['bookmark', '740'],
+            more: ['dots'],
+          };
+          const [glyph, count] = items[s.id];
           return (
-            <RailItem key={s.id} slot={s} rail={rail}>
-              <span className="pu-cover" style={{ width: 30, height: 30, borderRadius: 7 }} />
+            <RailItem key={s.id} slot={s} rail={rail} label={count}>
+              <Glyph name={glyph} size={count ? 29 : 22} />
             </RailItem>
           );
         }}
@@ -494,24 +473,22 @@ function Shorts({ L }: { L: AppLayout }) {
         L={L}
         render={(s, rail) => {
           const items: Record<string, [GlyphName, string]> = {
-            like: ['thumb', '24K'],
-            dislike: ['thumbDown', t('phone::Dislike')],
+            like: ['heart', '24K'],
             comment: ['square', '312'],
+            save: ['bookmark', '86'],
             share: ['share', t('phone::Share')],
-            remix: ['remix', t('phone::Remix')],
+            remix: ['remix', '12'],
           };
           const it = items[s.id];
           if (it)
             return (
-              <RailItem key={s.id} slot={s} rail={rail} label={it[1]} gap={4}>
-                <span className="pu-round">
-                  <Glyph name={it[0]} size={24} solid />
-                </span>
+              <RailItem key={s.id} slot={s} rail={rail} label={it[1]}>
+                <Glyph name={it[0]} size={26} solid />
               </RailItem>
             );
           return (
             <RailItem key={s.id} slot={s} rail={rail}>
-              <span className="pu-cover" style={{ width: 40, height: 40, borderRadius: 8 }} />
+              <span className="pu-cover" style={{ width: 32, height: 32, borderRadius: 7 }} />
             </RailItem>
           );
         }}

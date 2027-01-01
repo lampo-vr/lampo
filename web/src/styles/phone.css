@@ -305,17 +305,6 @@
     repeating-radial-gradient(circle, #232325 0 2px, #161617 2px 3.5px);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-.phone-ui .pu-round {
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(30, 30, 30, 0.42);
-}
-.phone-ui .pu-round .pu-g {
-  filter: none;
-}
 
 /* bottom left: who, the caption, the audio */
 .phone-ui .pu-row {

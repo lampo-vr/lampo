@@ -28,7 +28,8 @@ import { REELS_CHECKS, REELS_CROP } from './zones.ts';
 //    still screen isn't one.
 // 4: a black frame is black, not dark (lib/findings.ts BLACK), and a few of them are a gap only between shots: a
 //    dark shot read as black gaps.
-export const QA_VERSION = 4;
+// 5: the Reels buttons' zone starts higher (zones.ts: the rail has grown).
+export const QA_VERSION = 5;
 
 const cacheFile = (hash: string) => path.join(cacheDir(), 'qa', `${hash}.json`);
 const sha = (s: string) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 8);

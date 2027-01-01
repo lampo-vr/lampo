@@ -22,8 +22,6 @@ export type GlyphName =
   | 'bookmark'
   | 'share'
   | 'bubbleFull'
-  | 'thumb'
-  | 'thumbDown'
   | 'square'
   | 'remix'
   | 'create'
@@ -33,7 +31,6 @@ export type GlyphName =
 
 const HEART = 'M12 20.6s-7.3-4.5-9.5-9C1 8.2 3.1 4.4 6.8 4.4c2.1 0 3.8 1.1 5.2 2.9 1.4-1.8 3.1-2.9 5.2-2.9 3.7 0 5.8 3.8 4.3 7.2-2.2 4.5-9.5 9-9.5 9z';
 const HOUSE = 'M3.5 10.2 12 3.5l8.5 6.7V20a.8.8 0 0 1-.8.8h-5.2v-6h-5v6H4.3a.8.8 0 0 1-.8-.8z';
-const THUMB = 'M2.6 10.4h3.6v10.2H2.6z M8.2 20.6V10.3l4.4-7c1.4-.4 2.6.7 2.4 2.1l-.8 4.2h5.3c1.4 0 2.4 1.3 2 2.6l-2.2 7.1c-.3.8-1 1.3-1.9 1.3z';
 
 /** Each glyph: what to draw, outlined (stroke) or solid (fill). */
 function shape(name: GlyphName, solid: boolean) {
@@ -118,9 +115,7 @@ function shape(name: GlyphName, solid: boolean) {
     case 'plus':
       return <path d="M12 5v14M5 12h14" {...line} strokeWidth={2.6} />;
     case 'bookmark':
-      return (
-        <path d="M6.6 3.4h10.8a1 1 0 0 1 1 1v16.4L12 16.4l-6.4 4.4V4.4a1 1 0 0 1 1-1z" {...full} stroke="currentColor" strokeWidth={1} strokeLinejoin="round" />
-      );
+      return <path d="M6.6 3.4h10.8a1 1 0 0 1 1 1v16.4L12 16.4l-6.4 4.4V4.4a1 1 0 0 1 1-1z" {...line} {...(solid && { ...full, strokeWidth: 1 })} />;
     case 'share':
       return <path d="M13.5 4.2 22 12l-8.5 7.8v-4.6c-5.7-.3-9 1.8-11.5 6 .7-6.8 4.4-11.4 11.5-12.2z" {...full} strokeLinejoin="round" />;
     case 'bubbleFull':
@@ -134,10 +129,6 @@ function shape(name: GlyphName, solid: boolean) {
           </g>
         </g>
       );
-    case 'thumb':
-      return <path d={THUMB} {...full} />;
-    case 'thumbDown':
-      return <path d={THUMB} {...full} transform="matrix(1 0 0 -1 0 24)" />;
     case 'square':
       return (
         <g>

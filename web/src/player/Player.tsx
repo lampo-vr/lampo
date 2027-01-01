@@ -339,7 +339,7 @@ function PlayerView({
   const presetList = presetsFor(W, H);
   const presetKey = `preset.${orient}`;
   // Two choices, each drawing one thing (playerPrefs.ts): the safe zones over the picture (per orientation, G), and the
-  // phone view (V) — Off, Full height or an app's interface around the picture — on the phone picked last.
+  // phone view (V) — Off, Whole picture or an app's interface around it — on the phone picked last.
   const preset = presetById(presetList.some((p) => p.id === prefs[presetKey]) ? prefs[presetKey] : 'none');
   const model = deviceById(prefs.device);
   const device = prefs.phone ? model : null;
@@ -351,7 +351,7 @@ function PlayerView({
     apps,
     onView: (choice) => {
       if (choice === 'off') return setPref('phone', false);
-      // a landscape video has no app to show: its Full height leaves the app vertical videos are shown in alone
+      // a landscape video has no app to show: its Whole picture leaves the app vertical videos are shown in alone
       if (apps.length) setPref('phoneApp', choice);
       if (!prefs.phone) setPref('phone', true);
     },

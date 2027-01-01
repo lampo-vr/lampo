@@ -272,6 +272,12 @@ format stays backwards compatible throughout.
   you list your server's MCP connector there.
 
 ### Fixed
+- The phone view puts a vertical video where the apps put it, as measured on iPhones. *Full height* cut 9 % off each
+  side, which no app does: without an app the phone now shows all of the picture, and the choice is called *Whole
+  picture*. TikTok shows the whole width too, with black above and below, where the phone view cropped it like a Reel
+  (49 px a side on an iPhone 15). Shorts loses 38 px a side, not 49: its tab bar is taller. Reels and Stories stay as
+  they were. The buttons beside the picture are the apps' current ones (Reels has Save now and starts higher), and
+  Auto-check flags text under Reels' buttons from 890 px down instead of 1100.
 - A video's first frame no longer comes up for a moment when its picture is loaded anew: switching to another
   version, opening a video at a frame, or changing the playback quality. On a slow or busy machine that first frame
   stood there, under a timecode that named another frame, until the player had found its place. A change of quality

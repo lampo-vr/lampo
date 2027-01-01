@@ -25,37 +25,34 @@ export interface ZoneShape {
   check?: ZoneCheck;
 }
 
-// What the 19.5:9 phones (iPhone 15/16, 16 Pro, 16 Pro Max, Pixel 8) cover, in the 1080 × 1920 frame the apps fill
-// above their tab bar (cropping its sides: 49–66 px each, by phone). The rails and caption blocks are the apps' current
-// layouts (web/src/player/phone/layout.ts) mapped into that frame; phone-layout.test.ts fails when one leaves its zone.
-// The SE, the last 16:9 phone, crops the frame's top and bottom instead and its buttons reach higher: these are for
-// today's phones.
+// What the 19.5:9 phones (iPhone 15/16, 16 Pro, 16 Pro Max, Pixel 8) cover, in the 1080 × 1920 frame as each app shows it:
+// Instagram and Shorts fill the room above their tab bar with it (cropping its sides: 38–66 px each, by app and phone),
+// TikTok shows it whole. The rails and caption blocks are the apps' current layouts (web/src/player/phone/layout.ts)
+// mapped into that frame; phone-layout.test.ts fails when one leaves its zone. The SE, the last 16:9 phone, crops the
+// frame's top and bottom instead and its buttons reach higher: these are for today's phones.
 export const ZONE_SHAPES: Record<string, ZoneShape[]> = {
   // Instagram Reels. Sides: the crop on an iPhone 15/16. Top: Meta's Reels guidance ("leave at least 14% at the top,
   // 35% at the bottom and 6% on each side free of text, logos or other key design elements", Meta Ads Guide, Instagram
   // Reels, 2026) — 14 % = 269 px; the status bar and the Reels / camera row end at 238 px on an iPhone 15/16 (it was
   // 220). The 35 % is the ads' call to action; a post's caption block keeps 1590–1920. The rail gained a button in 2025
-  // (repost): heart to the audio's cover now spans 1121–1885 px and 908–1018 across (it was 1165–1750, 905–1000,
-  // which left the ⋯ and the audio's cover outside every zone).
+  // (repost) and another in 2026 (save): heart to ⋯ now spans 906–1860 px and 898–1008 across.
   'ig-reels': [
     { type: 'unsafe', x: 0, y: 0, w: 52, h: 1920, check: 'ig-crop' },
     { type: 'unsafe', x: 1028, y: 0, w: 52, h: 1920, label: 'crop', check: 'ig-crop' },
     { type: 'unsafe', x: 0, y: 0, w: 1080, h: 269, label: 'top bar', check: 'ig-topbar' },
-    { type: 'unsafe', x: 890, y: 1100, w: 138, h: 800, label: 'icons', check: 'ig-icons' },
+    { type: 'unsafe', x: 890, y: 890, w: 138, h: 1010, label: 'icons', check: 'ig-icons' },
     { type: 'unsafe', x: 52, y: 1590, w: 828, h: 330, label: 'caption', check: 'ig-caption' },
   ],
-  // TikTok. Top: the status bar and the Following | For You row end 238 px down on an iPhone 15/16 (the old 160 px was
-  // the status bar alone). The rail — the poster's avatar and its +, heart, comments, bookmark, share, the record — is
-  // 50 pt wide and 30 pt in from the edge: 887–1018 px across from 921 px down (the old 940–1080 cut every button in
-  // half). Below 1460 the caption, the audio and an ad's button take the width.
+  // TikTok. Top: the Following | For You row ends 170 px down on an iPhone 15/16, in its fuller layout 238 px. The rail — the
+  // poster's avatar and its +, heart, comments, bookmark, share, the record — is 50 pt wide and 30 pt in from the edge:
+  // 929–1066 px across from 917 px down. Below 1460 the caption, the audio and an ad's button take the width.
   tiktok: [
     { type: 'unsafe', x: 0, y: 0, w: 1080, h: 260, label: 'tabs' },
     { type: 'unsafe', x: 880, y: 880, w: 200, h: 580, label: 'icons' },
     { type: 'unsafe', x: 0, y: 1460, w: 1080, h: 460, label: 'caption · music' },
   ],
-  // YouTube Shorts. Top: search and ⋯ under the status bar, 238 px (was 140). The rail is five round 46 pt buttons with
-  // their words and the sound's cover, 866–1889 px down and 880–1016 across: it reaches the bottom, so the bottom zone
-  // stops where it starts (the old rail zone ended at 1640, leaving remix and the cover outside every zone).
+  // YouTube Shorts. Top: search and ⋯ under the status bar, 238 px. The rail is five buttons with their counts and the
+  // sound's cover, 1016–1874 px down and 894–1026 across: it reaches the bottom, so the bottom zone stops where it starts.
   'yt-shorts': [
     { type: 'unsafe', x: 0, y: 0, w: 1080, h: 260, label: 'top bar' },
     { type: 'unsafe', x: 870, y: 850, w: 210, h: 1070, label: 'icons' },
