@@ -3,7 +3,7 @@
 // (PhoneArt.tsx places every row and button at these numbers) and for the check that the safe-zone presets cover it
 // (test/unit/phone-layout.test.ts maps the boxes into the preset's 1080 × 1920 frame).
 //
-// The layouts are the apps' own as of late 2026, measured in points on an iPhone 15 (393 × 852) and anchored the way
+// The layouts are the apps' own as of December 2026, measured in points on an iPhone 15 (393 × 852) and anchored the way
 // the apps anchor them: the rail and the caption to the bottom of the picture (the tab bar's top), the top bar under
 // the status bar, the rail a fixed distance from the right edge.
 import { type AppId, type Box, type Device, REPLY_H, tabBarOf, videoArea } from './devices.ts';
@@ -27,18 +27,18 @@ interface Column {
 
 // A rail item with a count is the icon, 3 pt, then a 15 pt line of 12–13 pt text.
 const RAIL: Record<Exclude<AppId, 'stories'>, Column> = {
-  // heart, comment, repost, send, ⋯, the audio's cover
+  // heart, comment, repost, send, save, ⋯
   reels: {
-    right: 27,
+    right: 31,
     w: 44,
-    bottom: 16,
+    bottom: 24,
     items: [
-      ['like', 44, 14],
-      ['comment', 44, 14],
-      ['repost', 44, 14],
-      ['send', 44, 16],
-      ['more', 22, 18],
-      ['audio', 30, 0],
+      ['like', 50, 22],
+      ['comment', 50, 22],
+      ['repost', 50, 22],
+      ['send', 50, 22],
+      ['save', 50, 22],
+      ['more', 22, 0],
     ],
   },
   // the poster's avatar with its + (follow), heart, comment, bookmark, share, the spinning record
@@ -55,18 +55,18 @@ const RAIL: Record<Exclude<AppId, 'stories'>, Column> = {
       ['disc', 46, 0],
     ],
   },
-  // like, dislike, comments, share, remix — each a round button with its word — and the sound's cover
+  // heart, comments, save, share, remix, the sound's cover
   shorts: {
     right: 32,
     w: 52,
-    bottom: 14,
+    bottom: 18,
     items: [
-      ['like', 64, 8],
-      ['dislike', 64, 8],
-      ['comment', 64, 8],
-      ['share', 64, 8],
-      ['remix', 64, 16],
-      ['audio', 40, 0],
+      ['like', 44, 16],
+      ['comment', 44, 16],
+      ['save', 44, 16],
+      ['share', 44, 16],
+      ['remix', 44, 20],
+      ['audio', 32, 0],
     ],
   },
 };
@@ -128,7 +128,7 @@ export interface AppLayout {
   captionRows: Slot[];
   /** The tab bar, below the picture (from its top to the screen's bottom edge). */
   tabs: Box | null;
-  /** Its row of tabs, above the home indicator / gesture bar: 49 pt on iOS, 56 dp on Android. */
+  /** Its row of tabs, above the home indicator / gesture bar (devices.ts tabBarOf). */
   bar: number;
   /** Stories: the reply field. */
   reply: Box | null;
@@ -170,8 +170,8 @@ export function appLayout(app: AppId, d: Device): AppLayout {
     railItems: stack(railTop, col.items),
     caption,
     captionRows: stack(caption.y, block.rows),
-    tabs: { x: 0, y: floor, w: d.w, h: tabBarOf(d) },
-    bar: tabBarOf(d) - d.safeBottom,
+    tabs: { x: 0, y: floor, w: d.w, h: tabBarOf(d, app) },
+    bar: tabBarOf(d, app) - d.safeBottom,
     reply: null,
   };
 }

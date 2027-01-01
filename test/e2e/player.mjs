@@ -1355,7 +1355,7 @@ try {
         await page.evaluate(() => [...document.querySelectorAll('.menu [role=menuitemcheckbox]')].find((e) => e.textContent?.trim() === 'Pixel 8')?.click());
         await page.waitForFunction(() => document.querySelector('.transport [data-testid=device]')?.classList.contains('on'));
         assert(
-          (await page.$eval('.transport [data-testid=device]', (b) => b.getAttribute('aria-label'))) === 'Phone view: Full height · Pixel 8',
+          (await page.$eval('.transport [data-testid=device]', (b) => b.getAttribute('aria-label'))) === 'Phone view: Whole picture · Pixel 8',
           'the button names the phone',
         );
         assert(Math.abs((await page.$eval('.transport [data-testid=device]', (b) => b.getBoundingClientRect().left)) - before) < 120, 'the button stays put');
@@ -1456,7 +1456,7 @@ try {
     const phoneMenu = await menuOf('device');
     assert(
       phoneMenu.join(' | ') ===
-        '# Phone view | ✓ Off | Full height | Instagram Reels | TikTok | YouTube Shorts | Stories (IG / FB) | # Phone | ✓ iPhone 15 / 16 | iPhone 16 Pro | iPhone 16 Pro Max | iPhone SE | Pixel 8',
+        '# Phone view | ✓ Off | Whole picture | Instagram Reels | TikTok | YouTube Shorts | Stories (IG / FB) | # Phone | ✓ iPhone 15 / 16 | iPhone 16 Pro | iPhone 16 Pro Max | iPhone SE | Pixel 8',
       `the phone's menu: ${phoneMenu.join(' | ')}`,
     );
     await page.keyboard.press('Escape');
@@ -1466,31 +1466,40 @@ try {
       `the zones' menu: ${zonesMenu.join(' | ')}`,
     );
     await page.keyboard.press('Escape');
-    // Full height: the picture on the whole screen, top to bottom, under the status bar and the home indicator only
+    // Whole picture: all of the picture on the phone, black above and below, the status bar and the home indicator over it
     await page.evaluate(() => {
       const v = document.querySelector('.vbox video');
       if (v) v.dataset.kept = '1';
     });
-    await pickIn('device', 'Full height');
+    const onScreen = () =>
+      page.evaluate(() => {
+        const r = (s) => {
+          const b = document.querySelector(s).getBoundingClientRect();
+          return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+        };
+        const [screen, area, vbox] = [r('.phone-screen'), r('.phone-area'), r('.phone-area .vbox')];
+        // what the screen cuts off one side, in the video's pixels
+        return { screen, area, vbox, cut: ((screen.left - vbox.left) / (vbox.right - vbox.left)) * 1080 };
+      });
+    await pickIn('device', 'Whole picture');
     await page.waitForSelector('.phone[data-app=full][data-art=ready] .phone-status');
-    const full = await page.evaluate(() => {
-      const r = (s) => {
-        const b = document.querySelector(s)?.getBoundingClientRect();
-        return b && { top: b.top, bottom: b.bottom, height: b.height };
-      };
-      const [screen, area, vbox] = [r('.phone-screen'), r('.phone-area'), r('.phone-area .vbox')];
-      return { screen, area, vbox, ui: !!document.querySelector('[data-app-ui]'), kept: document.querySelector('.vbox video')?.dataset.kept };
-    });
-    assert(!full.ui, 'Full height has no app around the picture');
+    const full = await onScreen();
+    assert(!(await page.$('[data-app-ui]')), 'Whole picture has no app around it');
     assert(
-      Math.abs(full.area.top - full.screen.top) < 1 && Math.abs(full.area.height - full.screen.height) < 1,
-      `the picture's area is the screen: ${JSON.stringify(full)}`,
+      Math.abs(full.cut) < 2 && full.vbox.top > full.screen.top && full.vbox.bottom < full.screen.bottom,
+      `all of the picture is on the screen: ${JSON.stringify(full)}`,
     );
-    assert(full.vbox.top <= full.screen.top + 1 && full.vbox.bottom >= full.screen.bottom - 1, `the picture fills it top to bottom: ${JSON.stringify(full)}`);
-    assert(full.kept === '1', 'turning the phone view on keeps the same video element');
+    assert((await page.$eval('.vbox video', (v) => v.dataset.kept)) === '1', 'turning the phone view on keeps the same video element');
+    // TikTok shows the whole width too, Reels fills the room above its tab bar and cuts the sides
+    await pickIn('device', 'TikTok');
+    await page.waitForSelector('.phone[data-app=tiktok] [data-app-ui=tiktok]');
+    const tiktok = await onScreen();
+    assert(Math.abs(tiktok.cut) < 2 && tiktok.vbox.bottom < tiktok.area.bottom, `TikTok: the whole width, black under it: ${JSON.stringify(tiktok)}`);
     // an app on the right: its interface, no stripes; the left still says off
     await pickIn('device', 'Instagram Reels');
     await page.waitForSelector('.phone[data-app=reels] [data-app-ui=reels]');
+    const reels = await onScreen();
+    assert(Math.abs(reels.cut - 49) < 2 && Math.abs(reels.vbox.bottom - reels.area.bottom) < 1, `Reels: 49 px off each side: ${JSON.stringify(reels)}`);
     let d = await drawn();
     assert(d.ui === 'reels' && d.zones === null, `the phone's app draws its interface and no zones: ${JSON.stringify(d)}`);
     let b = await buttons();
@@ -1537,6 +1546,8 @@ try {
           [(r.left + r.right) / 2, (r.top + r.bottom) / 2],
         ];
         const hit = ([x, y]) => zones.some((z) => x >= z.left - 1.5 && x <= z.right + 1.5 && y >= z.top - 1.5 && y <= z.bottom + 1.5);
+        // what an app draws under the picture (TikTok, on its strip of black) covers none of it
+        const foot = document.querySelector('.phone-area .vbox').getBoundingClientRect().bottom;
         const parts = '.pu-rail-item > *, .pu-row > *, .pu-top > *, .pu-story-head > *, .pu-progress';
         const out = [];
         let n = 0;
@@ -1544,7 +1555,7 @@ try {
           const r = el.getBoundingClientRect();
           if (r.width < 1 || r.height < 1) continue;
           n++;
-          if (!pts(r).every(hit))
+          if (!pts(r).every((p) => p[1] > foot || hit(p)))
             out.push(`${el.className?.baseVal ?? el.className} ${el.textContent?.trim().slice(0, 20)} @${Math.round(r.left)},${Math.round(r.top)}`);
         }
         return { zones: zones.length, n, out };
@@ -1564,13 +1575,13 @@ try {
       assert(!r.out.length, `${app}: outside its preset's zones: ${r.out.join('; ')}`);
       await shot(`phone-${app}`);
     }
-    // Full height with zones: on the picture, which fills the screen (its sides cropped, as the phone shows it)
-    await pickIn('device', 'Full height');
+    // Whole picture with zones: on the picture
+    await pickIn('device', 'Whole picture');
     await page.waitForSelector('.phone[data-app=full] .phone-area .canvas .ig-layer[data-preset=stories]');
     d = await drawn();
     assert(
       d.ui === null && d.zones === 'stories' && !d.overApp && same(d.zonesBox, d.picture) && d.labels >= 2,
-      `full height, the zones on the picture, with their words: ${JSON.stringify(d)}`,
+      `the whole picture, the zones on it, with their words: ${JSON.stringify(d)}`,
     );
     await pickIn('device', 'Stories (IG / FB)');
     await page.waitForSelector('.phone[data-app=stories] [data-app-ui=stories]');
@@ -1634,7 +1645,10 @@ try {
         return options;
       };
       const options = await choose('Phone view', 'TikTok');
-      assert(options.join(' | ') === 'Off | Full height | Instagram Reels | TikTok | YouTube Shorts | Stories (IG / FB)', `the phone's Phone view: ${options}`);
+      assert(
+        options.join(' | ') === 'Off | Whole picture | Instagram Reels | TikTok | YouTube Shorts | Stories (IG / FB)',
+        `the phone's Phone view: ${options}`,
+      );
       await page.waitForSelector('.phone[data-app=tiktok] [data-app-ui=tiktok]');
       assert((await drawn()).zones === null, 'the app, no zones');
       const phones = await choose('Phone', 'Pixel 8');

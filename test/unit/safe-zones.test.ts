@@ -26,7 +26,7 @@ test('the player draws the numbers Auto-check flags text under', () => {
     );
   const reels = (check: string) => REELS_CHECKS.find((z) => z.check === check);
   assert.deepEqual(reels('ig-topbar') && [reels('ig-topbar')?.y, reels('ig-topbar')?.h], [0, 269], 'the top: 14 % of 1920');
-  assert.deepEqual(reels('ig-icons') && [reels('ig-icons')?.x, reels('ig-icons')?.y, reels('ig-icons')?.w, reels('ig-icons')?.h], [890, 1100, 138, 800]);
+  assert.deepEqual(reels('ig-icons') && [reels('ig-icons')?.x, reels('ig-icons')?.y, reels('ig-icons')?.w, reels('ig-icons')?.h], [890, 890, 138, 1010]);
   assert.equal(REELS_CROP, 52);
 });
 
@@ -37,8 +37,8 @@ test('Auto-check flags text under today’s Reels zones, in the words agents rea
     top.map((x) => [x.zone, x.text]),
     [['ig-topbar', `Text "Summer drop" sits under Instagram's top bar`]],
   );
-  // where the rail grew in 2025: left of the old column and above it
-  const rail = safeZoneItems(seen('-20%', { x: 893, y: 1110, w: 90, h: 50 }), ver);
+  // where the rail grew in 2025 and 2026: left of the old column and above it
+  const rail = safeZoneItems(seen('-20%', { x: 893, y: 930, w: 90, h: 50 }), ver);
   assert.deepEqual(
     rail.map((x) => [x.zone, x.text]),
     [['ig-icons', 'Text "-20%" sits under the Instagram icon column']],

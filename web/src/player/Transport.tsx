@@ -40,7 +40,7 @@ interface TransportProps {
 
 /** "Phone view: TikTok · iPhone 15 / 16", or null while it is off. */
 export const phoneViewName = (phone: PhoneView) =>
-  phone.device ? t('Phone view: {view} · {device}', { view: phone.app?.name ?? t('Full height'), device: phone.device.label }) : null;
+  phone.device ? t('Phone view: {view} · {device}', { view: phone.app?.name ?? t('Whole picture'), device: phone.device.label }) : null;
 
 /** The timecode: the one part of the transport that follows playback frame by frame (the row rendered with it). */
 function TransportTimecode({ pb, fps, N, srcMap, srcFile }: Pick<TransportProps, 'pb' | 'fps' | 'N' | 'srcMap' | 'srcFile'>) {
@@ -77,8 +77,8 @@ export function Transport({ pb, fps, N, srcMap, srcFile, presets, preset, onPres
   const frame = () => pb.live.get();
   const running = playing || !!revSpeed;
   const phoneName = phoneViewName(phone);
-  const phoneWord = phone.device ? (phone.app?.name ?? t('Full height')) : t('Phone');
-  const phoneWords = [t('Phone'), t('Full height'), ...phone.apps.map((p) => p.name ?? p.label)];
+  const phoneWord = phone.device ? (phone.app?.name ?? t('Whole picture')) : t('Phone');
+  const phoneWords = [t('Phone'), t('Whole picture'), ...phone.apps.map((p) => p.name ?? p.label)];
   const zonesName = preset.id === 'none' ? t('Safe zones: off') : t('Safe zones: {preset}', { preset: preset.label });
   const zonesWord = preset.id === 'none' ? t('Safe zones: off') : preset.label;
   const zonesWords = presets.map((p) => (p.id === 'none' ? t('Safe zones: off') : p.label));
@@ -195,7 +195,7 @@ export function Transport({ pb, fps, N, srcMap, srcFile, presets, preset, onPres
           }
           items={zoneItems(presets, preset, onPreset)}
         />
-        {/* the phone view: one menu — Off, Full height (the video on the whole screen) or an app's interface around it
+        {/* the phone view: one menu — Off, Whole picture (the video on the phone, no app) or an app's interface around it
             (its icons, buttons, caption and tab bar; no zones: those are the menu beside it), then the phone to show it
             on (V turns the last choice on and off). Picking anything turns the view on, so nothing appears beside the
             button and the row never moves. */}
@@ -232,13 +232,13 @@ function zoneItems(presets: Preset[], preset: Preset, onPreset: (id: string) => 
   ];
 }
 
-/** The phone view's menu: what the phone shows (Off, Full height or an app's interface), then which phone. */
+/** The phone view's menu: what the phone shows (Off, Whole picture or an app's interface), then which phone. */
 export function phoneItems(phone: PhoneView): MenuEntry[] {
   const on = !!phone.device;
   return [
     { heading: t('Phone view') },
     { label: t('Off'), checked: !on, onClick: () => phone.onView('off') },
-    { label: t('Full height'), checked: on && !phone.app, onClick: () => phone.onView('full') },
+    { label: t('Whole picture'), checked: on && !phone.app, onClick: () => phone.onView('full') },
     ...phone.apps.map((p) => ({ label: p.name ?? p.label, checked: on && phone.app?.id === p.id, onClick: () => phone.onView(p.id) })),
     'sep',
     { heading: t('Phone') },

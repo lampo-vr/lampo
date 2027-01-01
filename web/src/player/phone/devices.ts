@@ -131,20 +131,19 @@ export function bodyOf(d: Device, landscape: boolean): { w: number; h: number; r
   return { w: d.h + top + bottom, h: d.w + side * 2, r: d.bodyRadius, screen: { x: top, y: side, w: d.h, h: d.w, r: d.radius } };
 }
 
-/** An app's tab bar: 49 pt on iOS, 56 dp on Android, above the home indicator / gesture bar. */
-export const tabBarOf = (d: Device) => (d.kind === 'android' ? 56 : 49) + d.safeBottom;
+/** An app's tab bar above the home indicator / gesture bar: 49 pt on iOS (Shorts' is 66), 56 dp on Android. */
+export const tabBarOf = (d: Device, app: AppId) => (d.kind === 'android' ? 56 : app === 'shorts' ? 66 : 49) + d.safeBottom;
 /** Stories: the reply field under the card, and the room it needs there (8 above, 44 tall, 8 below). */
 export const REPLY_H = 44;
 const REPLY_ROOM = REPLY_H + 16;
 
 /**
- * Where the picture goes on the screen (portrait): an app with a tab bar shows it above the bar (Reels, TikTok and
- * Shorts all draw it opaque now), Stories on a card under the status bar with the reply field below it where the screen
- * is tall enough (on the SE the card is the screen and the field lies over it), and Full height on the whole screen.
- * The 9:16 frame fills that area (cover): what's taller than 9:16 crops the sides, as the apps do.
+ * The room an app keeps for the picture on the screen (portrait): above its tab bar (Reels, TikTok and Shorts), for
+ * Stories a card under the status bar with the reply field below it where the screen is tall enough (on the SE the card
+ * is the screen and the field lies over it), and the whole screen without an app.
  */
 export function videoArea(app: AppId | null, d: Device): Box & { r: number } {
-  if (app === 'reels' || app === 'tiktok' || app === 'shorts') return { x: 0, y: 0, w: d.w, h: d.h - tabBarOf(d), r: 0 };
+  if (app === 'reels' || app === 'tiktok' || app === 'shorts') return { x: 0, y: 0, w: d.w, h: d.h - tabBarOf(d, app), r: 0 };
   if (app === 'stories') {
     const h = (d.w * 16) / 9;
     if (d.safeTop + h + REPLY_ROOM + d.safeBottom <= d.h) return { x: 0, y: d.safeTop, w: d.w, h, r: 10 };
@@ -152,8 +151,14 @@ export function videoArea(app: AppId | null, d: Device): Box & { r: number } {
   return { x: 0, y: 0, w: d.w, h: d.h, r: 0 };
 }
 
-/** A box of `aspect` (w / h) that covers w × h, centred: the overflow is cropped. */
-export function cover(aspect: number, w: number, h: number): Box {
-  const c = w / h > aspect ? { w, h: w / aspect } : { w: h * aspect, h };
-  return { x: (w - c.w) / 2, y: (h - c.h) / 2, w: c.w, h: c.h };
+/**
+ * The 9:16 frame in that room, centred. Reels and Shorts fill the room with it, which costs the sides on a tall phone;
+ * TikTok shows its whole width with a strip of black above and below, and so does the phone without an app. As measured
+ * on iPhones (test/unit/phone-layout.test.ts has the numbers and where they are from).
+ */
+export function frameIn(app: AppId | null, room: { w: number; h: number }): Box {
+  const whole = (room.w * 16) / 9;
+  const h = app === 'reels' || app === 'shorts' ? Math.max(whole, room.h) : whole;
+  const w = (h * 9) / 16;
+  return { x: (room.w - w) / 2, y: (room.h - h) / 2, w, h };
 }

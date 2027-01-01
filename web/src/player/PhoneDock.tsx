@@ -168,7 +168,7 @@ export function PhoneTools({ pb, fps, presets, preset, onPreset, phone, quality,
           </div>
           {quality && <QualityRow q={quality} />}
           {/* the two choices as on the desktop, in its words: the safe zones (only the zones, over the picture), then the
-              phone view (Off, Full height or an app's interface around the picture) and, while it is on, the phone */}
+              phone view (Off, Whole picture or an app's interface around it) and, while it is on, the phone */}
           <div className="pt-row">
             <span>{t('Safe zones')}</span>
             <Select
@@ -186,7 +186,7 @@ export function PhoneTools({ pb, fps, presets, preset, onPreset, phone, quality,
               onChange={phone.onView}
               options={[
                 { value: 'off', label: t('Off') },
-                { value: 'full', label: t('Full height') },
+                { value: 'full', label: t('Whole picture') },
                 ...phone.apps.map((p) => ({ value: p.id, label: p.name ?? p.label })),
               ]}
             />

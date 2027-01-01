@@ -33,7 +33,7 @@ test('the phone view on with an app and its zones shown: the phone keeps the app
   });
 });
 
-test('the phone view off: nothing changes (the zones stay, the phone shows the full height when it comes back)', () => {
+test('the phone view off: nothing changes (the zones stay, the phone shows the whole picture when it comes back)', () => {
   assert.deepEqual(after({ phone: false, 'preset.vertical': 'stories', 'preset.landscape': 'center-cut', zones: false }), {
     phone: false,
     phoneApp: 'full',
@@ -44,7 +44,7 @@ test('the phone view off: nothing changes (the zones stay, the phone shows the f
   assert.deepEqual(after({}), { phoneApp: 'full' });
 });
 
-test('the phone view on at full height: the rule of thirds stays, the phone shows the full height', () => {
+test('the phone view on without an app: the rule of thirds stays, the phone shows the whole picture', () => {
   assert.deepEqual(after({ phone: true, 'preset.vertical': 'thirds' }), { phone: true, phoneApp: 'full', 'preset.vertical': 'thirds' });
   assert.deepEqual(after({ phone: true }), { phone: true, phoneApp: 'full' });
 });
